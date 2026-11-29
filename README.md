@@ -67,7 +67,8 @@ After that, just open **Eris** from the Desktop. No command window.
 - When you need to type something, she shows exactly what to type inside the box.
 - **Next step / F9** is for steps that aren't a click (typing, dragging).
 - **Stop / F10** clears everything. **New task** makes her forget the last task.
-- **Active** switch: turn it off and Eris ignores the hotkeys.
+- **Active** switch: turn it off and Eris ignores the hotkeys. **Voice** switch: turn it off and
+  she stays quiet and only shows her replies in the chat.
 - **Settings**: brain, voice, hotkeys, box timeout, keep-on-top, and a *Test the red box* button.
 - **Her look:** a neon-red HUD. Black, sharp red lines and streaks of red light drifting across
   the top, with a glitch now and then (Settings, then Eris: *Glitch effects*). The box on your

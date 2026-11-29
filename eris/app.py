@@ -257,11 +257,17 @@ class App(ctk.CTk):
         row = self.switch_row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=18, pady=(10, 0))
         self.active_switch = ctk.CTkSwitch(
-            row, text="Active", font=font(13), progress_color=T.ACCENT, button_color=T.TEXT,
+            row, text="Active", font=font(13), width=70, switch_width=32, progress_color=T.ACCENT, button_color=T.TEXT,
             button_hover_color="#ffffff", fg_color=T.BORDER,
             command=lambda: self.eris.set_active(bool(self.active_switch.get())))
         self.active_switch.select()
         self.active_switch.pack(side="left")
+        self.voice_switch = ctk.CTkSwitch(        # quick mute: she still shows everything in the chat
+            row, text="Voice", font=font(13), width=70, switch_width=32, progress_color=T.ACCENT, button_color=T.TEXT,
+            button_hover_color="#ffffff", fg_color=T.BORDER, command=self._toggle_voice)
+        if config.VOICE_ON:
+            self.voice_switch.select()
+        self.voice_switch.pack(side="left", padx=(6, 0))
         self.hint = ctk.CTkLabel(row, text="", text_color=T.MUTED, font=font(12))
         self.hint.pack(side="right")
         self._update_hint()
@@ -650,9 +656,14 @@ class App(ctk.CTk):
                  "local": "free local brain"}.get(config.BRAIN, "")
         self.subtitle.configure(text=brain)
 
+    def _toggle_voice(self):
+        config.VOICE_ON = bool(self.voice_switch.get())
+        settings.save()
+        self.on_settings_changed(["VOICE_ON"])
+
     def _update_hint(self):
-        self.hint.configure(text=f"{config.TALK_KEY.upper()} talk   {config.NEXT_KEY.upper()} next"
-                                 f"   {config.CANCEL_KEY.upper()} stop")
+        self.hint.configure(text=f"{config.TALK_KEY.upper()} talk  {config.NEXT_KEY.upper()} next"
+                                 f"  {config.CANCEL_KEY.upper()} stop")
 
     def _set_icon(self):
         if sys.platform != "win32":
@@ -738,8 +749,10 @@ class App(ctk.CTk):
             self.eris.load_ears()
         if keys & {"VOICE_NAME", "VOICE_ENGINE"}:
             threading.Thread(target=self.eris.voice.prepare_acks, daemon=True).start()
-        if "VOICE_ON" in keys and not config.VOICE_ON:
-            self.eris.voice.stop()
+        if "VOICE_ON" in keys:
+            self.voice_switch.select() if config.VOICE_ON else self.voice_switch.deselect()
+            if not config.VOICE_ON:
+                self.eris.voice.stop()             # quiet straight away
 
     def open_settings(self):
         if getattr(self, "_settings", None) and self._settings.winfo_exists():

@@ -106,6 +106,21 @@ def welcome():
           all(b.winfo_rootx() + b.winfo_width() <= right for b in app.ctl_row.winfo_children()),
           [(b.cget("text"), b.winfo_rootx() + b.winfo_width(), right) for b in app.ctl_row.winfo_children()])
     check("talk button says click to call / hold to talk", "Click to call" in app.mic.cget("text"))
+    app.geometry("400x760")
+    app.update()
+    row = app.voice_switch.master
+    check("the Voice switch and the key hints fit a narrow window",
+          app.voice_switch.winfo_rootx() + app.voice_switch.winfo_width() <= app.hint.winfo_rootx()
+          and app.hint.winfo_width() >= app.hint.winfo_reqwidth() - 2,
+          (app.voice_switch.winfo_rootx() + app.voice_switch.winfo_width(), app.hint.winfo_rootx()))
+    app.geometry("480x760")
+    app.voice_switch.deselect()
+    app._toggle_voice()
+    check("the Voice switch mutes her (and is saved)", config.VOICE_ON is False
+          and json.loads(settings.FILE.read_text())["VOICE_ON"] is False)
+    app.voice_switch.select()
+    app._toggle_voice()
+    check("...and turns her back on", config.VOICE_ON is True)
 
 
 @step(400)

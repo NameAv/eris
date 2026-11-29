@@ -108,7 +108,6 @@ def welcome():
     check("talk button says click to call / hold to talk", "Click to call" in app.mic.cget("text"))
     app.geometry("400x760")
     app.update()
-    row = app.voice_switch.master
     check("the Voice switch and the key hints fit a narrow window",
           app.voice_switch.winfo_rootx() + app.voice_switch.winfo_width() <= app.hint.winfo_rootx()
           and app.hint.winfo_width() >= app.hint.winfo_reqwidth() - 2,

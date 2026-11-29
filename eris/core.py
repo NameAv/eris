@@ -153,7 +153,6 @@ class Eris:
     def ask(self, text, lesson=None):
         if not self.active:
             self.set_active(True)
-            self.ui.cmd("active", True)
         self.ui.log("you", text)
         if self.pre_token is None:             # typed (a spoken one picked it as you let go)
             self._pick_window()                # which window this is about

@@ -101,25 +101,40 @@ def welcome():
     app.geometry("480x760")
     app._set_state("ready")
     app.update()
+    check("a fresh window is clean: no step buttons until you start", not app.ctl_row.winfo_ismapped()
+          and "F8" in app.keys_label.cget("text"))
+    app._append("you", "hello")
+    app.update()
     right = app.winfo_rootx() + app.winfo_width()
-    check("all four step buttons fit in the window",
-          all(b.winfo_rootx() + b.winfo_width() <= right for b in app.ctl_row.winfo_children()),
+    check("once you start, the four step buttons show and fit",
+          app.ctl_row.winfo_ismapped()
+          and all(b.winfo_rootx() + b.winfo_width() <= right for b in app.ctl_row.winfo_children()),
           [(b.cget("text"), b.winfo_rootx() + b.winfo_width(), right) for b in app.ctl_row.winfo_children()])
     check("talk button says click to call / hold to talk", "Click to call" in app.mic.cget("text"))
-    app.geometry("400x760")
+    app._toggle_active()
+    check("click the status to pause her", app.eris.active is False and app.chip_text.cget("text") == "Paused")
+    app._toggle_active()
+    check("...and again to carry on", app.eris.active is True and app.chip_text.cget("text") == "Ready")
+    app._volume_popup()
     app.update()
-    check("the Voice switch and the key hints fit a narrow window",
-          app.voice_switch.winfo_rootx() + app.voice_switch.winfo_width() <= app.hint.winfo_rootx()
-          and app.hint.winfo_width() >= app.hint.winfo_reqwidth() - 2,
-          (app.voice_switch.winfo_rootx() + app.voice_switch.winfo_width(), app.hint.winfo_rootx()))
-    app.geometry("480x760")
-    app.voice_switch.deselect()
-    app._toggle_voice()
-    check("the Voice switch mutes her (and is saved)", config.VOICE_ON is False
-          and json.loads(settings.FILE.read_text())["VOICE_ON"] is False)
-    app.voice_switch.select()
-    app._toggle_voice()
-    check("...and turns her back on", config.VOICE_ON is True)
+    check("the speaker opens her volume and mute", app._vol.winfo_exists() and app.vol_slider.get() == config.VOICE_VOLUME)
+    app.vol_slider.set(40)
+    app._volume_moved(40)
+    app._volume_set()
+    check("the volume changes at once and is saved", config.VOICE_VOLUME == 40
+          and json.loads(settings.FILE.read_text())["VOICE_VOLUME"] == 40 and app.vol_label.cget("text") == "40%")
+    app.mute_switch.deselect()
+    app._mute_toggled()
+    check("muting is saved", config.VOICE_ON is False and json.loads(settings.FILE.read_text())["VOICE_ON"] is False)
+    app.mute_switch.select()
+    app._mute_toggled()
+    app._volume_popup()
+    check("the speaker closes it again", not app._vol.winfo_exists())
+    config.VOICE_VOLUME = 80
+    app._clear_chat()
+    app.update()
+    check("a new task puts the clean window back, with no gap left behind",
+          not app.ctl_row.winfo_ismapped() and app.controls.winfo_height() <= 2, app.controls.winfo_height())
 
 
 @step(400)

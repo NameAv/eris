@@ -250,6 +250,8 @@ class Voice:
                                   "after her first line arrived (natural voice)")
                 self._first = (None, 0)
             mci(f'open "{path}" type mpegvideo alias eris', None, 0, None)
+            volume = self._volume()
+            mci(f"setaudio eris volume to {volume}", None, 0, None)
             mci("play eris", None, 0, None)
             time.sleep(0.05)
             while True:
@@ -259,9 +261,17 @@ class Voice:
                 mci("status eris mode", buf, 64, None)
                 if buf.value != "playing":
                     break
+                if self._volume() != volume:          # the slider moved while she talks
+                    volume = self._volume()
+                    mci(f"setaudio eris volume to {volume}", None, 0, None)
                 time.sleep(0.03)
             mci("close eris", None, 0, None)
             self.playing = False
+
+    @staticmethod
+    def _volume():
+        """Her volume for the media player: 0-1000."""
+        return max(0, min(1000, int(config.VOICE_VOLUME) * 10))
 
     # ---------- Windows voice ----------
     def _sapi_loop(self):
@@ -281,6 +291,7 @@ class Voice:
             while True:
                 cmd, text = self.sapi_q.get()
                 if cmd == "say":
+                    engine.setProperty("volume", max(0, min(100, int(config.VOICE_VOLUME))) / 100)
                     engine.say(text)
                     engine.runAndWait()
         import pythoncom
@@ -310,6 +321,7 @@ class Voice:
                 voice.Speak("", ASYNC | PURGE)
             else:
                 voice.Rate = int(config.VOICE_RATE)
+                voice.Volume = max(0, min(100, int(config.VOICE_VOLUME)))
                 voice.Speak(text, ASYNC)
 
 

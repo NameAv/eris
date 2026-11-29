@@ -213,8 +213,6 @@ class App(ctk.CTk):
             self._clear_chat()
         elif name == "call":
             self._set_call(args[0])
-        elif name == "active":
-            self.active_switch.select() if args[0] else self.active_switch.deselect()
         elif name == "lesson":
             self.refresh_lesson()
         elif name == "run":
@@ -240,12 +238,19 @@ class App(ctk.CTk):
                       command=self.open_settings).pack(side="right")
         self.chip = ctk.CTkFrame(top, fg_color=T.CARD_2, corner_radius=T.r(14), height=28)
         self.chip.pack(side="right", padx=8)
+        self.speaker = ctk.CTkButton(top, text="", width=34, height=32, corner_radius=T.r(12),
+                                     fg_color=T.CARD_2, hover_color=T.BORDER, command=self._volume_popup)
+        self.speaker.pack(side="right")
+        self._speaker_icon()
         self.chip_dot = ctk.CTkFrame(self.chip, width=9, height=9, corner_radius=T.r(4),
                                      fg_color=T.MUTED)
         self.chip_dot.pack(side="left", padx=(11, 6))
         self.chip_text = ctk.CTkLabel(self.chip, text="", font=font(12, "bold"),
                                       text_color=T.TEXT)
         self.chip_text.pack(side="left", padx=(0, 12))
+        for w in (self.chip, self.chip_dot, self.chip_text):    # click the status: pause / carry on
+            w.bind("<Button-1>", lambda _e: self._toggle_active())
+            w.configure(cursor="hand2")
         names.pack(side="left", padx=12)   # last: when the window is narrow, the subtitle gives way, not the status
         self.update_btn = ctk.CTkButton(top, text="Update", width=110, height=30, corner_radius=T.r(15),
                                         fg_color="#1f6b45", hover_color="#185437",
@@ -254,23 +259,8 @@ class App(ctk.CTk):
         # thin red line
         ctk.CTkFrame(self, fg_color=T.ACCENT, height=2, corner_radius=T.r(1)).pack(fill="x", padx=18)
 
-        row = self.switch_row = ctk.CTkFrame(self, fg_color="transparent")
-        row.pack(fill="x", padx=18, pady=(10, 0))
-        self.active_switch = ctk.CTkSwitch(
-            row, text="Active", font=font(13), width=70, switch_width=32, progress_color=T.ACCENT, button_color=T.TEXT,
-            button_hover_color="#ffffff", fg_color=T.BORDER,
-            command=lambda: self.eris.set_active(bool(self.active_switch.get())))
-        self.active_switch.select()
-        self.active_switch.pack(side="left")
-        self.voice_switch = ctk.CTkSwitch(        # quick mute: she still shows everything in the chat
-            row, text="Voice", font=font(13), width=70, switch_width=32, progress_color=T.ACCENT, button_color=T.TEXT,
-            button_hover_color="#ffffff", fg_color=T.BORDER, command=self._toggle_voice)
-        if config.VOICE_ON:
-            self.voice_switch.select()
-        self.voice_switch.pack(side="left", padx=(6, 0))
-        self.hint = ctk.CTkLabel(row, text="", text_color=T.MUTED, font=font(12))
-        self.hint.pack(side="right")
-        self._update_hint()
+        self.lesson_slot = tk.Frame(self, bg=T.BG)     # Eris Unity's lesson bar goes here
+        self.lesson_slot.pack(fill="x")
         self._lesson_bar()
 
         # chat
@@ -290,9 +280,10 @@ class App(ctk.CTk):
                                        anchor="w")
         self.note_label.pack(side="left", fill="x", expand=True)
 
-        # step controls
-        ctl = self.ctl_row = ctk.CTkFrame(self, fg_color="transparent")
-        ctl.pack(fill="x", padx=15)
+        # step controls: only once you've started (an empty chat doesn't need them)
+        self.controls = tk.Frame(self, bg=T.BG)
+        self.controls.pack(fill="x")
+        ctl = self.ctl_row = ctk.CTkFrame(self.controls, fg_color="transparent")
         for text, fn in (("Next step", lambda: self.eris.advance()),
                          ("Wrong box", lambda: self.eris.wrong_box()),
                          ("Stop", lambda: self.eris.cancel()),
@@ -354,6 +345,10 @@ class App(ctk.CTk):
                         "at a time.", font=font(13), text_color=T.MUTED, wraplength=300,
             justify="left", anchor="w")
         self.welcome_label.pack(fill="x")
+        self.keys_label = ctk.CTkLabel(words, text="", font=font(12), text_color=T.MUTED, anchor="w",
+                                       justify="left", wraplength=300)
+        self.keys_label.pack(fill="x", pady=(4, 0))
+        self._update_hint()
         ctk.CTkLabel(box, text="TRY ASKING", font=font(10, "bold"), text_color=T.ACCENT,
                      anchor="w").pack(fill="x", pady=(16, 4))
         for text in UNITY_SUGGESTIONS if unity else SUGGESTIONS:
@@ -362,7 +357,7 @@ class App(ctk.CTk):
     # ---------- Eris Unity ----------
     def _lesson_bar(self):
         """Eris Unity: the lesson you're on, with Start, Stuck and Done. Hidden in Guide mode."""
-        bar = self.lesson = ctk.CTkFrame(self, fg_color=T.CARD, corner_radius=T.r(14))
+        bar = self.lesson = ctk.CTkFrame(self.lesson_slot, fg_color=T.CARD, corner_radius=T.r(14))
         words = ctk.CTkFrame(bar, fg_color="transparent")
         words.pack(side="left", fill="x", expand=True, padx=14, pady=8)
         self.lesson_tag = ctk.CTkLabel(words, text="", font=font(10, "bold"), text_color=T.ACCENT,
@@ -444,7 +439,7 @@ class App(ctk.CTk):
         self.name_label.configure(text=self.title())
         if unity:
             self.refresh_lesson()
-            self.lesson.pack(fill="x", padx=18, pady=(10, 0), after=self.switch_row)
+            self.lesson.pack(fill="x", padx=18, pady=(10, 0))
         else:
             self.lesson.pack_forget()
 
@@ -474,6 +469,7 @@ class App(ctk.CTk):
             w.destroy()
         self.bubbles, self.last_eris = [], None
         self._welcome()
+        self._show_controls(False)
         self._scroll_end()
         self._note("Fresh start. What are we doing?", hold=4)
 
@@ -487,7 +483,7 @@ class App(ctk.CTk):
         self.note_label.configure(text=text)
         self.note_dot.configure(fg_color=T.GOLD if hold is None and text else T.MUTED)
         if text:
-            self.note_row.pack(fill="x", padx=22, pady=(0, 6), before=self.ctl_row)
+            self.note_row.pack(fill="x", padx=22, pady=(0, 6), before=self.controls)
         if hold:
             self._note_job = self.after(int(hold * 1000), lambda: self._note(""))
         elif not text:
@@ -504,6 +500,7 @@ class App(ctk.CTk):
                 b.configure(wraplength=w)
         if getattr(self, "welcome", None) is not None and self.welcome.winfo_exists():
             self.welcome_label.configure(wraplength=max(200, w - 40))
+            self.keys_label.configure(wraplength=max(200, w - 40))
 
     def _scroll_end(self):
         def go():
@@ -540,6 +537,7 @@ class App(ctk.CTk):
         if who == "you" and getattr(self, "welcome", None) is not None and self.welcome.winfo_exists():
             self.welcome.destroy()
             self.welcome = None
+        self._show_controls(True)
         if who == "eris" and self.last_eris is not None and self.last_eris.winfo_exists():
             self.last_eris.configure(text=self.last_eris.cget("text") + "\n" + text)
             self._scroll_end()
@@ -656,14 +654,87 @@ class App(ctk.CTk):
                  "local": "free local brain"}.get(config.BRAIN, "")
         self.subtitle.configure(text=brain)
 
-    def _toggle_voice(self):
-        config.VOICE_ON = bool(self.voice_switch.get())
+    def _update_hint(self):
+        if getattr(self, "keys_label", None) and self.keys_label.winfo_exists():
+            pairs = [f"{config.TALK_KEY.upper()} hold to talk", f"{config.NEXT_KEY.upper()} next",
+                     f"{config.CANCEL_KEY.upper()} stop"]
+            self.keys_label.configure(text="   ".join(p.replace(" ", "\u00a0") for p in pairs))   # pairs never split
+
+    def _toggle_active(self):
+        """Click the status: pause her (she ignores the hotkeys) or carry on."""
+        self.eris.set_active(not self.eris.active)
+        self._set_state("ready" if self.eris.active else "off")
+
+    def _show_controls(self, on):
+        """Next step / Wrong box / Stop / New task: shown once a conversation has started."""
+        if on != getattr(self, "_controls_on", False):
+            self._controls_on = on
+            if on:
+                self.ctl_row.pack(fill="x", padx=15)
+            else:
+                self.ctl_row.pack_forget()
+                self.controls.configure(height=1)      # Tk keeps an emptied frame's old size otherwise
+
+    # ---------- voice: mute and volume ----------
+    def _speaker_icon(self):
+        from .icon import speaker
+        pic = speaker(config.VOICE_ON and config.VOICE_VOLUME > 0)
+        self.speaker.configure(image=ctk.CTkImage(light_image=pic, dark_image=pic, size=(18, 18)))
+
+    def _volume_popup(self):
+        """A small panel under the speaker: her volume, and talking out loud on or off."""
+        if getattr(self, "_vol", None) and self._vol.winfo_exists():
+            self._vol.destroy()
+            return
+        pop = self._vol = ctk.CTkToplevel(self, fg_color=T.CARD)
+        pop.overrideredirect(True)
+        pop.attributes("-topmost", True)
+        x = self.speaker.winfo_rootx() + self.speaker.winfo_width() - 230
+        pop.geometry(f"230x100+{max(0, x)}+{self.speaker.winfo_rooty() + self.speaker.winfo_height() + 6}")
+        top = ctk.CTkFrame(pop, fg_color="transparent")
+        top.pack(fill="x", padx=14, pady=(12, 4))
+        ctk.CTkLabel(top, text="VOLUME", font=font(10, "bold"), text_color=T.ACCENT).pack(side="left")
+        self.vol_label = ctk.CTkLabel(top, text="", font=font(12), text_color=T.MUTED)
+        self.vol_label.pack(side="right")
+        self.vol_slider = ctk.CTkSlider(pop, from_=0, to=100, number_of_steps=20, width=200,
+                                        progress_color=T.ACCENT, button_color=T.TEXT,
+                                        button_hover_color="#ffffff", fg_color=T.BORDER,
+                                        command=self._volume_moved)
+        self.vol_slider.set(config.VOICE_VOLUME)
+        self.vol_slider.pack(padx=14)
+        self.vol_slider.bind("<ButtonRelease-1>", lambda _e: self._volume_set())
+        self.mute_switch = ctk.CTkSwitch(pop, text="Talk out loud", font=font(12), width=70, switch_width=32,
+                                         progress_color=T.ACCENT, button_color=T.TEXT, fg_color=T.BORDER,
+                                         command=self._mute_toggled)
+        if config.VOICE_ON:
+            self.mute_switch.select()
+        self.mute_switch.pack(anchor="w", padx=14, pady=(8, 10))
+        self._volume_moved(config.VOICE_VOLUME)
+        pop.bind("<FocusOut>", lambda _e: self.after(150, self._maybe_close_volume))
+        pop.after(50, pop.focus_force)
+
+    def _maybe_close_volume(self):
+        pop = getattr(self, "_vol", None)
+        if pop and pop.winfo_exists():
+            focus = self.focus_get()
+            if focus is None or not str(focus).startswith(str(pop)):
+                pop.destroy()
+
+    def _volume_moved(self, v):
+        config.VOICE_VOLUME = int(round(float(v)))      # takes effect at once, even mid-sentence
+        self.vol_label.configure(text=f"{config.VOICE_VOLUME}%")
+        self._speaker_icon()
+
+    def _volume_set(self):
+        settings.save()
+        if config.VOICE_ON:
+            self.eris.voice.stop()
+            self.eris.voice.say("Like this.")
+
+    def _mute_toggled(self):
+        config.VOICE_ON = bool(self.mute_switch.get())
         settings.save()
         self.on_settings_changed(["VOICE_ON"])
-
-    def _update_hint(self):
-        self.hint.configure(text=f"{config.TALK_KEY.upper()} talk  {config.NEXT_KEY.upper()} next"
-                                 f"  {config.CANCEL_KEY.upper()} stop")
 
     def _set_icon(self):
         if sys.platform != "win32":
@@ -749,8 +820,9 @@ class App(ctk.CTk):
             self.eris.load_ears()
         if keys & {"VOICE_NAME", "VOICE_ENGINE"}:
             threading.Thread(target=self.eris.voice.prepare_acks, daemon=True).start()
+        if keys & {"VOICE_ON", "VOICE_VOLUME"}:
+            self._speaker_icon()
         if "VOICE_ON" in keys:
-            self.voice_switch.select() if config.VOICE_ON else self.voice_switch.deselect()
             if not config.VOICE_ON:
                 self.eris.voice.stop()             # quiet straight away
 

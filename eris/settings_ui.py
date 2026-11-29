@@ -424,6 +424,16 @@ class SettingsWindow(ctk.CTkToplevel):
     def _page_voice(self):
         c = self.card()
         self.switch(c, "Talks out loud", "Turn off to only see her replies in the chat.", "VOICE_ON")
+        right = self.row(c, "Volume", "How loud she is (also under the speaker at the top of her window).")
+        vol = ctk.CTkSlider(right, from_=0, to=100, number_of_steps=20, width=180, progress_color=T.ACCENT,
+                            button_color=T.TEXT, button_hover_color="#ffffff", fg_color=T.BORDER)
+        vol_lbl = ctk.CTkLabel(right, text="", font=font(12), text_color=T.MUTED, width=40)
+        vol.configure(command=lambda v: (vol_lbl.configure(text=f"{int(round(float(v)))}%"), self._later(
+            "volume", 400, lambda: self.set(VOICE_VOLUME=int(round(vol.get()))))))
+        vol.set(config.VOICE_VOLUME)
+        vol_lbl.configure(text=f"{config.VOICE_VOLUME}%")
+        vol.pack(side="left")
+        vol_lbl.pack(side="left", padx=(8, 0))
         self.switch(c, "Quick \"on it\" reply", "A tiny instant reply so you know she heard you.", "ACK")
         right = self.row(c, "Voice type", "Natural sounds human (free, needs internet). Windows works offline.")
         self.seg(right, ["Natural", "Windows"], "Natural" if config.VOICE_ENGINE == "natural" else "Windows",

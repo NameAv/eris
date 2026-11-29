@@ -41,6 +41,7 @@ WHISPER_HINT = ("Unity, Rigidbody, Rigidbody 2D, Inspector, Hierarchy, GameObjec
 
 # --- Voice ---
 VOICE_ON = True
+VOICE_VOLUME = 80       # 0-100
 ACK = True              # a quick "on it" the moment she hears you
 VOICE_ENGINE = "natural"   # "natural" (free neural voice, needs internet) or "windows"
 VOICE_NAME = "en-US-AvaNeural"

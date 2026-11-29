@@ -37,6 +37,23 @@ def draw(s=256):
     return img
 
 
+def speaker(on=True, s=72):
+    """A small speaker for the volume button: with sound waves, or crossed out when muted."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    k, white, w = s / 72, (235, 230, 232, 255), max(2, int(s / 12))
+    d.polygon([(10 * k, 27 * k), (22 * k, 27 * k), (36 * k, 14 * k), (36 * k, 58 * k),
+               (22 * k, 45 * k), (10 * k, 45 * k)], fill=white)
+    if on:
+        for r in (12, 22):
+            d.arc((36 * k - r * k, 36 * k - r * k, 36 * k + r * k + 8 * k, 36 * k + r * k),
+                  -50, 50, fill=RED + (255,), width=w)
+    else:
+        d.line((46 * k, 26 * k, 64 * k, 46 * k), fill=RED + (255,), width=w)
+        d.line((64 * k, 26 * k, 46 * k, 46 * k), fill=RED + (255,), width=w)
+    return img
+
+
 def make():
     draw().save(ICO, sizes=SIZES)
     return ICO

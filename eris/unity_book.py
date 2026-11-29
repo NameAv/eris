@@ -119,6 +119,9 @@ Unity's newer system, fine for menus.
 realtime light; a scene that never changes: baked lighting.
 - Which things hit what: Layers and the collision matrix (Project Settings > Physics).
 - Keep Update light: no searching or allocating there every frame.
+- In code, prefer the simplest thing that's correct and fast: cached references, events \
+over checking every frame, one clear script per job (movement, health, interaction) rather \
+than one giant script.
 
 Common errors (box the red line in the Console; double-clicking it opens the script at \
 the line):
@@ -290,6 +293,63 @@ the common C# wrappers. A steam_appid.txt next to the exe lets you test before r
 - Steam's AI disclosure covers AI-made content shipped in the game or on its store page \
 (art, sound, text). Tools that helped them learn don't count; as they make everything \
 themselves, the answer is no. Point them to Steamworks' current wording."""),
+    # C# and the code editors
+    "csharp": ("c# csharp code script coding class method variable list loop coroutine event "
+               "interface struct static property null error compile syntax", """\
+C# in Unity, the efficient way:
+- Naming: classes and methods PascalCase (PlayerMovement, TakeDamage), fields camelCase \
+(moveSpeed); one MonoBehaviour per file, named like its class.
+- Fields for the Inspector: [SerializeField] private float moveSpeed = 5f; (keeps it private \
+but editable). [Header("Movement")], [Range(0, 10)], [Tooltip("...")] tidy the Inspector. \
+[RequireComponent(typeof(CharacterController))] adds what the script needs. Properties \
+({ get; set; }) aren't shown in the Inspector.
+- Never "new" a MonoBehaviour: AddComponent<T>() or Instantiate(prefab). ScriptableObjects: \
+ScriptableObject.CreateInstance<T>() or an asset. Plain C# classes: new as usual.
+- Unity objects and null: if (thing == null) works (destroyed objects count as null); don't \
+use ?. or ?? on Unity objects, they skip that check.
+- Vector3 is a struct: transform.position.x = 5 is error CS1612. Copy, change, assign back: \
+var p = transform.position; p.x = 5; transform.position = p;
+- Rotation: Quaternion.Euler(x, y, z) or transform.Rotate; don't edit rotation.x directly. \
+Smooth turning: Quaternion.RotateTowards / Slerp with a speed * Time.deltaTime.
+- Collections: List<T> for growing lists, Dictionary<TKey, TValue> for lookups, arrays for \
+fixed sizes (using System.Collections.Generic;). Avoid LINQ and string building in Update \
+(they allocate every frame and cause stutter).
+- Timing: Time.deltaTime in Update, Time.fixedDeltaTime in FixedUpdate. Delays: a coroutine \
+(IEnumerator, yield return new WaitForSeconds(2f), started with StartCoroutine) or Unity \
+6's async Awaitable. Cache WaitForSeconds if it's used every frame.
+- Talking between scripts: a serialized reference, an interface (IDamageable), or a C# event \
+(public event System.Action<int> HealthChanged; invoke with HealthChanged?.Invoke(hp);). \
+Unsubscribe in OnDisable.
+- Physics queries: Physics.Raycast(origin, direction, out RaycastHit hit, distance, layerMask) \
+with a [SerializeField] LayerMask; read input in Update, apply forces in FixedUpdate.
+- static: shared by all (a game-wide counter, a helper method); avoid static references to \
+scene objects (they outlive the scene). Singletons only for true managers.
+- enum for states (enum State { Idle, Walking, Talking }) with a switch statement.
+- Common compile errors: CS1612 (struct, above), CS0120 (calling a non-static thing from a \
+static method: you need an instance), CS0266/CS0029 (type mismatch: cast or use the right \
+type, e.g. 5f for floats), CS0019 (operator on the wrong types), CS0117 (that class has no \
+such member: a typo or an old API), CS0116 (code outside a method), CS1513 / CS1022 \
+(missing or extra brace)."""),
+    "visualstudio": ("visual studio intellisense external script editor debugger breakpoint attach "
+                     "vs code rider", """\
+Visual Studio with Unity (Visual Studio 2022):
+- Needs the "Game development with Unity" workload (Visual Studio Installer > Modify) and, in \
+Unity, Edit > Preferences > External Tools > External Script Editor set to Visual Studio. \
+Double-click a script or a Console error to open it there.
+- No IntelliSense (no suggestions, everything underlined)? In External Tools click \
+Regenerate project files, check the Visual Studio Editor package is installed (Package \
+Manager), then reopen the script from Unity.
+- Keys: Ctrl+Space suggestions, F12 go to definition, Shift+F12 find all references, \
+Ctrl+R then Ctrl+R rename everywhere, Ctrl+. quick fixes (add a missing using), Ctrl+K \
+then Ctrl+D format the file, Ctrl+K then Ctrl+C / Ctrl+U comment / uncomment, Ctrl+S save \
+(Unity recompiles when you switch back to it).
+- Debugging: click in the left margin for a breakpoint, press the Attach to Unity button, \
+press Play in Unity: it stops on that line and you can hover variables. Stop with Shift+F5.
+- Errors show in Visual Studio's Error List and red underlines, but Unity's Console is the \
+one that counts (it's what actually compiled).
+- VS Code: needs the Unity extension (by Microsoft) and the Visual Studio Code Editor \
+package; choose it under External Script Editor. Rider: choose it there too; Alt+Enter is \
+its quick-fix key."""),
     # extra topics (no lesson of their own)
     "physics": ("rigidbody physics force collision addforce kinematic", """\
 - Rigidbody: physics moves it. Move it in FixedUpdate with AddForce or \
@@ -306,6 +366,11 @@ Are the Inspector fields set? Is it the right object?"""),
 
 def _words(text):
     return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def code_pages():
+    """C# and the code editor, for when they're in Visual Studio, VS Code or Rider."""
+    return "Unity handbook pages for coding:\n" + PAGES["csharp"][1] + "\n" + PAGES["visualstudio"][1]
 
 
 def notes(task, lesson_id=None, most=3):

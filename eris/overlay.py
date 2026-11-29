@@ -61,8 +61,9 @@ def _hide_from_capture(handles, hidden):
 ON_TOP_SHOWING, ON_TOP_IDLE = 150, 1000   # ms between "back on top" checks
 
 
-def _raise(win, handles):
-    """Bring a piece to the very top WITHOUT taking keyboard focus from your app."""
+def _raise(win, handles, only_if_covered=False):
+    """Bring a piece to the very top WITHOUT taking keyboard focus from your app.
+    only_if_covered: do nothing unless another window (a menu) is over it right now."""
     if sys.platform != "win32" or not handles:
         win.lift()
         return
@@ -70,8 +71,35 @@ def _raise(win, handles):
     HWND_TOPMOST = -1
     SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x1, 0x2, 0x10
     for hwnd in handles:
+        if only_if_covered and not _covered(hwnd):
+            continue
         ctypes.windll.user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                                           SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
+
+
+def _covered(hwnd):
+    """Is a visible window (not Eris's) above this one and overlapping it?"""
+    import ctypes
+    import os
+    from ctypes import wintypes
+    u32 = ctypes.windll.user32
+    u32.GetWindow.restype = wintypes.HWND
+    u32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    mine, other = wintypes.RECT(), wintypes.RECT()
+    u32.GetWindowRect(hwnd, ctypes.byref(mine))
+    pid = wintypes.DWORD()
+    above = u32.GetWindow(hwnd, 3)                     # GW_HWNDPREV: the window just above
+    for _ in range(60):
+        if not above:
+            return False
+        u32.GetWindowThreadProcessId(above, ctypes.byref(pid))
+        if pid.value != os.getpid() and u32.IsWindowVisible(above):
+            u32.GetWindowRect(above, ctypes.byref(other))
+            if (other.left < mine.right and mine.left < other.right
+                    and other.top < mine.bottom and mine.top < other.bottom):
+                return True
+        above = u32.GetWindow(above, 3)
+    return False
 
 
 def _piece(master, bg):
@@ -153,18 +181,19 @@ class Overlay:
 
     def _keep_on_top(self):
         """Menus (Unity's, a browser's) open as their own always-on-top windows, above the
-        box. So while anything is showing, it's put back on top several times a second,
-        without ever taking the keyboard from your app."""
+        box. So while anything is showing, it checks several times a second whether
+        something covers it, and only then puts it back on top (never taking the keyboard
+        from your app). The check itself costs next to nothing."""
         for g in (self.glow, self.extra):
             if g and g.showing:
-                _raise(g.win, [g.hwnd])
+                _raise(g.win, [g.hwnd], only_if_covered=True)
         visible = list(self.bars) if self.rect and not self.glow else []
         if self.rect and self.hint:
             visible.append(self.cap)
         if self.pill_shown:
             visible.append(self.pill)
         for p in visible:
-            _raise(p, self.handles.get(p))
+            _raise(p, self.handles.get(p), only_if_covered=True)
         showing = self.rect or self.pill_shown or any(g and g.showing for g in (self.glow, self.extra))
         self.master.after(ON_TOP_SHOWING if showing else ON_TOP_IDLE, self._keep_on_top)
 

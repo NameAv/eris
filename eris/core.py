@@ -609,9 +609,12 @@ class Eris:
             if t["book"]:
                 notes.append(t["book"])
         if config.MODE == "unity":         # their project: scripts, the open script, errors
-            project = unity_project.notes(getattr(shot, "app", None))
+            app = getattr(shot, "app", None) or {}
+            project = unity_project.notes(app)
             if project:
                 notes.append(project)
+            if app.get("name") in unity_project.CODE_EDITORS and "C# in Unity" not in (t or {}).get("book", ""):
+                notes.append(unity_book.code_pages())
         if self.pending_note:
             notes.append(self.pending_note)
             self.pending_note = ""

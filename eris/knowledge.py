@@ -32,6 +32,15 @@ settings. N shows the sidebar in the viewport. F12 renders.""",
 - Command Palette: Ctrl+Shift+P (find any command). Open a file by name: Ctrl+P.
 - Terminal: Ctrl+` (or Terminal > New Terminal). Extensions: the squares icon in the left bar, \
 or Ctrl+Shift+X. Save: Ctrl+S.""",
+    "Visual Studio": """\
+- Suggestions: Ctrl+Space. Go to definition: F12. Find all references: Shift+F12. Rename \
+everywhere: Ctrl+R then Ctrl+R. Quick fixes (e.g. add a missing using): Ctrl+. \
+Format the file: Ctrl+K then Ctrl+D. Comment / uncomment: Ctrl+K then Ctrl+C / Ctrl+U.
+- Errors: View > Error List. Build: Ctrl+Shift+B. Run / debug: F5, stop: Shift+F5; click the \
+left margin of a line for a breakpoint. Solution Explorer: Ctrl+Alt+L.""",
+    "Rider": """\
+- Quick fixes: Alt+Enter. Search everywhere: Shift twice. Go to definition: Ctrl+B (or \
+Ctrl+click). Rename: Shift+F6. Format: Ctrl+Alt+L. Errors in the file: F2 jumps to the next.""",
     "Windows Settings": """\
 - Open Settings: Win+I. The sections are listed down the left side; there's a search box at the top \
 of that list.

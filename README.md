@@ -99,7 +99,8 @@ and never makes it for you. Every script, line of story, quest and level is your
   short *why* (shown in the chat, read out after the instruction).
 - **Her Unity handbook.** In Eris Unity she has checked facts about Unity 6: the editor
   in detail (toolbars, Scene view overlays, Inspector menus, the Console), the best way to do
-  common jobs (and why), its shortcuts, C# basics, what changed in Unity 6 (old tutorials still show the old
+  common jobs (and why), C# the efficient Unity way (and what each common error code means),
+  Visual Studio / VS Code setup and shortcuts, its shortcuts, C# basics, what changed in Unity 6 (old tutorials still show the old
   names), what the common Console errors mean, and a page for each lesson. Each lesson
   brings its own page, and questions bring the pages they mention (ask about prefabs and
   she gets the prefab page). She reads your Unity version from its title bar and teaches

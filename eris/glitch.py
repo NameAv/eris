@@ -9,7 +9,7 @@ import numpy as np
 
 from . import config, theme
 
-FPS = 24
+FPS = 15                              # smooth enough, and light on your PC
 FAR_SPEED, NEAR_SPEED = 14, 55        # px per second
 GLITCH_EVERY = (3.0, 9.0)             # seconds between glitches
 GLITCH_LONG = (0.12, 0.35)            # how long one lasts

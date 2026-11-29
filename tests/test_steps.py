@@ -456,6 +456,22 @@ def test_eris_unity():
         check("your own question gets only the handbook pages it needs, not the lesson's",
               "Directional Light" in e.brain.notes[-1] and "Window > Layouts" not in e.brain.notes[-1])
         check("a Unity task's first look is thought through harder", e.brain.hard_turns[:1] == [True])
+        from eris import unity_book
+        check("coding questions get the C# page", "CS1612" in unity_book.notes("why won't my script compile"))
+        e.last_shot = None
+        code_shot = fake_shot()
+        code_shot.app = {"name": "Visual Studio Code", "title": "Player.cs - Game - Visual Studio Code", "hwnd": 5}
+        import eris.core as core
+        old_shoot = core.Eris._shoot
+        core.Eris._shoot = lambda self: code_shot
+        e.brain.script = ["NOBOX\nSAY Sure.\nDONE"]
+        e.ask("help me with this")
+        wait_for(lambda: not e.busy and e.brain.asked[-1] == "help me with this")
+        core.Eris._shoot = old_shoot
+        check("in a code editor she gets the C# and editor pages",
+              "C# in Unity" in e.brain.notes[-1] and "Regenerate project files" in e.brain.notes[-1])
+        check("...and her rules ask for the efficient, current way in code",
+              "efficient, clean, current way" in brain.TEACH)
         check("...and her rules put your own request first, lessons only on Start",
               "Their own request comes first" in brain.TEACH and "Don't turn it into a lesson" in brain.TEACH)
         course.complete(first)

@@ -1,3 +1,4 @@
+v1.29.4: Eris has her own taskbar icon instead of Python's, and a new neon HUD icon (a glowing red ring with HUD arcs around a white E) for the window, taskbar and desktop shortcut.
 v1.29.3: A Voice switch next to Active on the main window: turn it off and Eris stops talking straight away and only shows her replies in the chat (the same as Settings, then Voice, then Talks out loud).
 v1.29.2: Fix: the box now stays on top of menus that open over it (like Unity's GameObject menu): while a box, drag line or note is showing, Eris puts it back on top several times a second, without taking the keyboard from your app.
 v1.29.1: Instant boxes from your own words are now called Observation.

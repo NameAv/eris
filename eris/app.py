@@ -671,7 +671,7 @@ class App(ctk.CTk):
         try:
             from .icon import path
             ico = str(path())
-            self.iconbitmap(ico)
+            self.iconbitmap(ico, default=ico)        # default: her other windows get it too
             self.after(300, lambda: self.iconbitmap(ico))  # CTk resets it once on start
         except Exception:
             pass
@@ -783,7 +783,19 @@ def _single_instance():
     return False
 
 
+def _own_taskbar_icon():
+    """Eris runs inside Python, so Windows would group her under Python's icon in the
+    taskbar. Her own app ID makes the taskbar use her window's icon instead."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Eris.ScreenGuide")
+        except Exception:
+            pass
+
+
 def main():
+    _own_taskbar_icon()
     if not _single_instance():
         if sys.platform == "win32":
             import ctypes

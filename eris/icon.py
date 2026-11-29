@@ -1,31 +1,54 @@
-"""Draws Eris's icon (eris.ico) so the window and desktop shortcut have one."""
+"""Draws Eris's icon (eris.ico) for the window, the taskbar and the desktop shortcut, in
+the neon HUD look: a black disc, a glowing red ring with HUD ticks, a white E. It's
+drawn on your PC; when this file changes in an update, the icon is drawn again."""
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ICO = Path(__file__).with_name("eris.ico")
+RED = (255, 34, 54)
+SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+
+
+def _font(size):
+    for name in ("bahnschrift.ttf", "segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"):
+        try:
+            font = ImageFont.truetype(name, size)
+            if name == "bahnschrift.ttf":
+                font.set_variation_by_name("Bold")
+            return font
+        except (OSError, ValueError):
+            continue
+    return ImageFont.load_default()
+
+
+def draw(s=256):
+    """The icon as an RGBA picture, s pixels square."""
+    k = s / 256
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse((18 * k, 18 * k, s - 18 * k, s - 18 * k), outline=RED + (255,), width=int(22 * k))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(9 * k)))
+    d = ImageDraw.Draw(img)
+    d.ellipse((20 * k, 20 * k, s - 20 * k, s - 20 * k), fill=(6, 2, 4, 255), outline=RED + (255,), width=int(14 * k))
+    for a in (-30, 150):                         # two HUD arcs just inside the ring
+        d.arc((44 * k, 44 * k, s - 44 * k, s - 44 * k), a, a + 60, fill=RED + (170,), width=max(1, int(5 * k)))
+    d.text((s / 2, s / 2 + 2 * k), "E", fill=(255, 255, 255, 255), font=_font(int(140 * k)), anchor="mm")
+    return img
 
 
 def make():
-    s = 256
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse((8, 8, s - 8, s - 8), fill=(22, 9, 12, 255), outline=(227, 38, 63, 255), width=18)
-    font = None
-    for name in ("segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"):
-        try:
-            font = ImageFont.truetype(name, 150)
-            break
-        except OSError:
-            pass
-    font = font or ImageFont.load_default()
-    d.text((s / 2, s / 2 + 4), "E", fill=(255, 255, 255, 255), font=font, anchor="mm")
-    img.save(ICO, sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    draw().save(ICO, sizes=SIZES)
     return ICO
 
 
 def path():
-    return ICO if ICO.exists() else make()
+    """The icon file, drawn again if it's missing or older than this design."""
+    try:
+        fresh = ICO.exists() and ICO.stat().st_mtime >= Path(__file__).stat().st_mtime
+    except OSError:
+        fresh = False
+    return ICO if fresh else make()
 
 
 if __name__ == "__main__":

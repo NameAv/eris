@@ -659,6 +659,18 @@ def test_voice_made_early():
     check("other lines are made as usual", v.audio_q.get_nowait().path != path)
 
 
+def test_icon():
+    import os
+    from eris import icon
+    img = icon.draw(64)
+    check("the icon: a red ring, a dark disc, a white E, see-through corners",
+          img.getpixel((32, 6))[:3] == icon.RED and max(img.getpixel((14, 32))[:3]) < 40
+          and img.getpixel((32, 32))[:3] == (255, 255, 255) and img.getpixel((1, 1))[3] < 60)
+    if icon.ICO.exists():
+        os.utime(icon.ICO, (1, 1))          # older than the design: drawn again
+    check("an out-of-date icon file is drawn again", icon.path().stat().st_mtime > 1)
+
+
 def test_safe_updates():
     import shutil
     import tempfile

@@ -507,7 +507,7 @@ class App(ctk.CTk):
     def _rewrap(self, _e=None):
         w = self._wrap()
         for b in self.bubbles:
-            if b.winfo_exists():
+            if b.winfo_exists() and isinstance(b, ctk.CTkLabel):    # not the code links
                 b.configure(wraplength=w)
         if getattr(self, "welcome", None) is not None and self.welcome.winfo_exists():
             self.welcome_label.configure(wraplength=max(200, w - 40))

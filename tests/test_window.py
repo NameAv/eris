@@ -219,8 +219,18 @@ def unity_mode():
     app.update()
     view = app.code_view
     check("code opens in the code window, numbered and coloured",
-          view.win.winfo_exists() and view.text.get("1.0", "1.end").endswith("// Moves the player")
+          view.win.winfo_exists() and view.text.get("1.0", "1.end") == "// Moves the player"
+          and view.gutter.get("2.0", "2.end").strip() == "2"
           and view.text.tag_ranges("comment") and view.text.tag_ranges("attribute"))
+    view.copy_line(2)
+    check("click a line number: that line is copied (without its number)",
+          app.clipboard_get() == "[SerializeField] private float speed = 5f;"
+          and "line 2" in view.status.cget("text"))
+    view.copy_all()
+    check("Copy all copies the whole code", app.clipboard_get().startswith("// Moves the player\n[Serial"))
+    view.text.tag_add("sel", "2.0", "2.24")
+    view.copy_selection()
+    check("a selection copies just that", app.clipboard_get() == "[SerializeField] private")
     view.win.destroy()
     link = [b for b in app.bubbles if "show the code" in str(b.cget("text"))]
     check("the chat has a link to it", bool(link))

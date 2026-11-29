@@ -96,7 +96,8 @@ and art stay yours.
   your screen, then click **Done** when you've finished it.
 - **She shows you the code, you type it.** In the editor she boxes where things are, as usual.
   For code she shows exactly what to write, with comments explaining each part, in a code
-  window beside her (numbered and coloured like an editor; a link in the chat opens it again),
+  window beside her (numbered and coloured like an editor; a link in the chat opens it again;
+  click a line number to copy that line, select and Ctrl+C, or Copy all),
   and boxes where it goes in your file. She never reads code out loud. Red Console errors get
   explained in plain words, with the fixed lines to type. After a step she often adds a short
   *why* (shown in the chat, read out after the instruction).

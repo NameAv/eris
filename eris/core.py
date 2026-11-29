@@ -581,9 +581,9 @@ class Eris:
         t["learned"] = experience.notes(app, t["text"])
         if app == "Unity":
             self._note_unity_version(shot.app.get("title", ""))
-        if config.MODE == "unity":    # the handbook: the lesson's page, or the pages your question needs
-            lesson = t["lesson"] or course.current()
-            t["book"] = unity_book.notes("" if t["lesson"] else t["text"], lesson and lesson.id)
+        if config.MODE == "unity":    # the handbook: the lesson's page, or just what your question needs
+            t["book"] = (unity_book.notes("", t["lesson"].id) if t["lesson"]
+                         else unity_book.notes(t["text"]))
         if t["recipe"]:
             self.ui.log("debug", f"using a recipe: {t['recipe']['task']!r}")
 

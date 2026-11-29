@@ -450,6 +450,13 @@ def test_eris_unity():
         check("a quick check that says they're still working skips the full brain",
               len(e.brain.asked) == asked and e.waiting == "next")
         e.brain.moved = True
+        e.brain.script = ["NOBOX\nSAY Sure.\nDONE"]
+        e.ask("how do I add a light")
+        wait_for(lambda: not e.busy and len(e.brain.notes) >= 1 and "light" in e.brain.asked[-1])
+        check("your own question gets only the handbook pages it needs, not the lesson's",
+              "Directional Light" in e.brain.notes[-1] and "Window > Layouts" not in e.brain.notes[-1])
+        check("...and her rules put your own request first, lessons only on Start",
+              "Their own request comes first" in brain.TEACH and "Don't turn it into a lesson" in brain.TEACH)
         course.complete(first)
         check("finishing a lesson moves you on", course.current() == course.LESSONS[1] and course.done() == [first.id])
         from eris import unity_book

@@ -190,7 +190,7 @@ def summary():
         text = f"Course: they've finished all {len(LESSONS)} lessons."
     else:
         text = (f"Course: {finished} of {len(LESSONS)} lessons finished; next is lesson "
-                f"{number(lesson)}, {lesson.title}.")
+                f"{number(lesson)}, {lesson.title} (only taught when they press Start).")
     made = facts()
     if made:
         text += "\nWhat they've made in their game so far:\n" + "\n".join(f"- {f}" for f in made)

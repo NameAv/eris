@@ -112,6 +112,7 @@ class GlowBox:
         ex = u32.GetWindowLongW(self.hwnd, -20)
         u32.SetWindowLongW(self.hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8)
         self.rect, self.hint, self.alpha, self.kind, self.variant = None, "", 255, None, 0
+        self.showing = False         # something is on screen (a box or a picture)
         self.jobs = []
         self.shown_at = 0.0
         if not self._show_image(Image.new("RGBA", (2, 2), (0, 0, 0, 0)), -32000, -32000):
@@ -179,6 +180,7 @@ class GlowBox:
         kind: what it is ("button", "text box"...), for the HUD box's shape."""
         self._cancel()
         self.rect, self.hint, self.kind, self.variant = tuple(int(v) for v in rect), hint, kind, variant
+        self.showing = True
         self.shown_at = time.time()
         self._draw(140)
         for i, alpha in enumerate((200, 240, 255), 1):
@@ -204,7 +206,7 @@ class GlowBox:
     def show_picture(self, img, x, y):
         """Show any picture (a drag arrow, a scroll arrow...) at a spot on screen."""
         self._cancel()
-        self.rect = None
+        self.rect, self.showing = None, True
         try:
             if not self._show_image(img, x, y):
                 raise OSError("Windows wouldn't show the picture (UpdateLayeredWindow failed)")
@@ -213,7 +215,7 @@ class GlowBox:
 
     def hide(self):
         self._cancel()
-        self.rect, self.hint = None, ""
+        self.rect, self.hint, self.showing = None, "", False
         try:
             self._show_image(Image.new("RGBA", (2, 2), (0, 0, 0, 0)), -32000, -32000)
         except Exception as e:

@@ -58,6 +58,9 @@ def _hide_from_capture(handles, hidden):
     return hidden and any(took)
 
 
+ON_TOP_SHOWING, ON_TOP_IDLE = 150, 1000   # ms between "back on top" checks
+
+
 def _raise(win, handles):
     """Bring a piece to the very top WITHOUT taking keyboard focus from your app."""
     if sys.platform != "win32" or not handles:
@@ -124,7 +127,7 @@ class Overlay:
                 self.glow = self.extra = None   # plain bars instead
         self.hidden_from_capture = False
         self.apply_capture()
-        master.after(1500, self._keep_on_top)
+        master.after(ON_TOP_IDLE, self._keep_on_top)
 
     def _glow_failed(self, e):
         """The HUD box couldn't be drawn: say why in the log and use the plain box from now on."""
@@ -149,8 +152,12 @@ class Overlay:
         self.hidden_from_capture = bool(results) and all(results)
 
     def _keep_on_top(self):
-        if self.glow and self.rect:
-            _raise(self.glow.win, [self.glow.hwnd])
+        """Menus (Unity's, a browser's) open as their own always-on-top windows, above the
+        box. So while anything is showing, it's put back on top several times a second,
+        without ever taking the keyboard from your app."""
+        for g in (self.glow, self.extra):
+            if g and g.showing:
+                _raise(g.win, [g.hwnd])
         visible = list(self.bars) if self.rect and not self.glow else []
         if self.rect and self.hint:
             visible.append(self.cap)
@@ -158,7 +165,8 @@ class Overlay:
             visible.append(self.pill)
         for p in visible:
             _raise(p, self.handles.get(p))
-        self.master.after(1500, self._keep_on_top)
+        showing = self.rect or self.pill_shown or any(g and g.showing for g in (self.glow, self.extra))
+        self.master.after(ON_TOP_SHOWING if showing else ON_TOP_IDLE, self._keep_on_top)
 
     @staticmethod
     def _place(win, x, y, w, h):

@@ -95,7 +95,8 @@ and never makes it for you. Every script, line of story, quest and level is your
   Console errors get explained in plain words, and you fix them. After a step she often adds a
   short *why* (shown in the chat, read out after the instruction).
 - **Her Unity handbook.** In Eris Unity she has checked facts about Unity 6: the editor
-  and its shortcuts, C# basics, what changed in Unity 6 (old tutorials still show the old
+  in detail (toolbars, Scene view overlays, Inspector menus, the Console), the best way to do
+  common jobs (and why), its shortcuts, C# basics, what changed in Unity 6 (old tutorials still show the old
   names), what the common Console errors mean, and a page for each lesson. Each lesson
   brings its own page, and questions bring the pages they mention (ask about prefabs and
   she gets the prefab page). She reads your Unity version from its title bar and teaches
@@ -115,6 +116,9 @@ and never makes it for you. Every script, line of story, quest and level is your
 - **Cheaper long sessions.** While you work on a step, a quick look from the cheap Haiku brain
   checks whether you're done; the full Opus brain only comes in when there's something new to
   teach.
+- **She plans before she points.** At the start of each Unity task (and when you press Stuck)
+  she thinks it through harder to pick the best way for your version and project; the steps
+  after that stay quick.
 - **Stuck?** Each press of **Stuck** gives a bigger hint: a nudge, then the exact menu or
   function, then she points at it and explains it fully.
 - **Steam:** Valve's AI disclosure covers AI-made content that ships in your game, not tools

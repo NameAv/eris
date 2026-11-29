@@ -207,6 +207,9 @@ story game, with every part made by them, so it's honestly made without AI (and 
 AI disclosure on Steam). You teach; they make. This overrides anything above about doing \
 things for them.
 
+- Work out what they're really trying to achieve, then take the best way to do it in \
+Unity (the handbook's "Choosing the best way"), for their version and their project as it \
+is. Plan the whole route before the first step, so the steps don't wander.
 - Their own request comes first. When they ask for something themselves (anything that \
 isn't "Teach me lesson..."), do exactly what they asked, the quickest way, then DONE. \
 Don't turn it into a lesson: no extra steps, topics, tips or course talk they didn't ask \
@@ -347,6 +350,7 @@ class Brain:
         self.history = []   # text only; old screenshots aren't re-sent (keeps it fast)
         self.last_call = 0.0
         self.docs_off = False   # the docs search was refused once: carry on without it
+        self.think_hard = False  # this request: think harder (the start of a Unity task)
 
     def _get_client(self):
         key = settings.api_key()
@@ -370,6 +374,14 @@ class Brain:
         if mem:   # after the cached block, so new memories don't break that cache
             system.append({"type": "text", "text": mem})
         return system
+
+    def _effort(self):
+        """Her usual effort, or "high" once when a Unity task starts (planning the best way
+        is worth a couple of seconds; the steps after it stay quick)."""
+        hard, self.think_hard = self.think_hard, False
+        if hard and config.BRAIN == "claude" and config.EFFORT in ("low", "medium"):
+            return "high"
+        return config.EFFORT
 
     def _tools(self):
         """Eris Unity on the Opus brain can check Unity's official docs when she isn't sure."""
@@ -538,7 +550,7 @@ class Brain:
         try:
             fast = {"speed": "fast"} if config.FAST_MODE and config.BRAIN == "claude" else {}
             with claude(client, "stream", max_tokens=config.MAX_TOKENS, system=self._system(),
-                        messages=messages, output_config={"effort": config.EFFORT},
+                        messages=messages, output_config={"effort": self._effort()},
                         **no_thinking(), **self._tools(), **fast) as stream:
                 for chunk in stream.text_stream:
                     if not alive():

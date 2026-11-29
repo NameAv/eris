@@ -455,6 +455,7 @@ def test_eris_unity():
         wait_for(lambda: not e.busy and len(e.brain.notes) >= 1 and "light" in e.brain.asked[-1])
         check("your own question gets only the handbook pages it needs, not the lesson's",
               "Directional Light" in e.brain.notes[-1] and "Window > Layouts" not in e.brain.notes[-1])
+        check("a Unity task's first look is thought through harder", e.brain.hard_turns[:1] == [True])
         check("...and her rules put your own request first, lessons only on Start",
               "Their own request comes first" in brain.TEACH and "Don't turn it into a lesson" in brain.TEACH)
         course.complete(first)

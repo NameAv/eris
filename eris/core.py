@@ -459,6 +459,8 @@ class Eris:
             step = Step(self, my, shot, True, t0)
         if soft:
             self.ui.cmd("status", "Checking...")
+        if config.MODE == "unity" and not soft and (not self.steps or text.startswith(STUCK_PROMPT[:20])):
+            self.brain.think_hard = True   # the start of a task, or you're stuck: plan it properly
         if auto and not shown and not self.brain.moved_on(shot, self._step_now()):
             step.kept = True       # still working on it: no need for the full brain
         else:

@@ -83,6 +83,8 @@ class ScriptedBrain:
         self.script, self.asked, self.history, self.notes = [], [], [], []
         self.moved = True       # the quick check's answer
         self.plan = None        # the next step planned early
+        self.think_hard = False
+        self.hard_turns = []    # whether each turn was asked to think harder
 
     def snap(self):
         return 1
@@ -103,6 +105,8 @@ class ScriptedBrain:
         self.history = []
 
     def turn(self, shot, text, on_event, alive, notes=""):
+        self.hard_turns.append(self.think_hard)
+        self.think_hard = False
         self.asked.append(text)
         self.notes.append(notes)
         step = self.script.pop(0) if self.script else []

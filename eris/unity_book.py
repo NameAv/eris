@@ -75,6 +75,51 @@ set to Input System Package (New). Teach the Input System; "Both" works as a sto
 - Cinemachine 3: the namespace is Unity.Cinemachine and the camera component is \
 CinemachineCamera (was CinemachineVirtualCamera).
 
+The editor in more detail (Unity 6):
+- Top toolbar: Play / Pause / Step in the centre; account and cloud on the left; Layers and \
+Layout dropdowns on the right.
+- Menu bar: File, Edit, Assets, GameObject, Component, Services, Jobs, Window, Help. In Unity \
+6.3 the GameObject menu has 2D Object, 3D Object, Effects, Light, Audio, Video, UI (Canvas), \
+AI, UI Toolkit, Rendering, Volume and Camera.
+- Scene view: the Tools overlay (move, rotate, scale...) floats on its left; the view \
+options bar (2D, lighting, audio, effects, gizmos) along its top; the orientation gizmo top \
+right. The ` key (backtick) over the Scene view shows the overlay menu.
+- Hierarchy and Project windows: the + button at the top left creates things (same as \
+right-click). Drag an object onto another in the Hierarchy to make it a child.
+- Inspector: each component's header has an enable checkbox, its name, a ? help button and a \
+⋮ menu (Reset, Remove Component, Copy / Paste Component Values). The padlock at the top \
+right keeps the Inspector on one object.
+- Console: Clear, Collapse and Error Pause on its bar; the three counters at the right \
+filter messages, warnings and errors.
+- Edit > Project Settings is for this game (Player, Physics, Input, Quality, Tags and \
+Layers); Edit > Preferences is for the editor itself.
+
+Choosing the best way (do it the way Unity developers do, and say in one short line why \
+when it isn't obvious; if they ask for a worse way, do theirs but mention the better one once):
+- A walking character: CharacterController (exact, no bouncing). A Rigidbody only when \
+physics should push it (a ball, a vehicle), moved in FixedUpdate.
+- Input: the Input System and the project's input actions asset (the PlayerInput component \
+or InputSystem.actions), not the old Input class.
+- A camera that follows: Cinemachine, not a hand-written follow script.
+- Blocking out levels and simple buildings: ProBuilder (a package). Landscapes: Terrain.
+- Anything used more than once (trees, enemies, pickups): a prefab, spawned with \
+Instantiate. Lots of short-lived copies (bullets): UnityEngine.Pool.ObjectPool.
+- Linking objects: a [SerializeField] field set in the Inspector, or GetComponent cached in \
+Awake; never GameObject.Find in Update.
+- Scripts telling each other things: a direct reference or a C# event, not SendMessage.
+- Game data (items, dialogue, quests): ScriptableObjects. Saving the game: JSON in \
+Application.persistentDataPath; PlayerPrefs only for small settings.
+- Delays and sequences: a coroutine (or Unity 6's Awaitable). Cutscenes: Timeline \
+(Window > Sequencing > Timeline).
+- In-game UI: a Canvas (uGUI) with TextMeshPro, which most tutorials use; UI Toolkit is \
+Unity's newer system, fine for menus.
+- Characters animating: the Animator with parameters and blend trees.
+- NPCs finding their way: AI Navigation (NavMeshSurface + NavMeshAgent).
+- Materials in URP: the Universal Render Pipeline/Lit shader. A moving sun (day/night): \
+realtime light; a scene that never changes: baked lighting.
+- Which things hit what: Layers and the collision matrix (Project Settings > Physics).
+- Keep Update light: no searching or allocating there every frame.
+
 Common errors (box the red line in the Console; double-clicking it opens the script at \
 the line):
 - CS1002 "; expected": a missing semicolon at the end of the line it names (or the line \
@@ -178,8 +223,8 @@ messages to fire.
 - An interface (e.g. IInteractable with an Interact() method) lets one "Press E" script work \
 with doors, NPCs and items alike."""),
     "dialogue": ("dialogue npc talk text ui canvas textmeshpro scriptableobject", """\
-- Text on screen: right-click the Hierarchy > UI > Text - TextMeshPro (the menu wording \
-varies a little between versions). The first time, choose Import TMP Essentials. Unity adds \
+- Text on screen: GameObject > UI (Canvas) > Text - TextMeshPro in Unity 6.3 (older versions \
+call the menu UI); or right-click the Hierarchy. The first time, choose Import TMP Essentials. Unity adds \
 a Canvas and an EventSystem.
 - In code: using TMPro; and a TMP_Text field; set its .text.
 - ScriptableObjects hold data as assets: a class deriving from ScriptableObject with \

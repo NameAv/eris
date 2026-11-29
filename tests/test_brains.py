@@ -80,8 +80,14 @@ def test_unity_docs_search():
         check("Eris Unity on Opus can search only Unity's official docs",
               tool["type"] == "web_search_20260209" and tool["allowed_domains"] == brain.UNITY_DOCS
               and tool["max_uses"] == brain.DOC_SEARCHES)
+        check("steps run at her usual effort", CAP["output_config"]["effort"] == config.EFFORT)
+        b.think_hard = True
+        b.turn(fake_shot(), "how do I make a door that opens", lambda e: None, lambda: True)
+        check("the start of a Unity task is thought through harder", CAP["output_config"]["effort"] == "high")
+        b.turn(fake_shot(), "next", lambda e: None, lambda: True)
+        check("...just that once", CAP["output_config"]["effort"] == config.EFFORT)
         check("...and the handbook is cached with the rules",
-              "linearVelocity" in CAP["system"][1]["text"] and CAP["system"][1]["cache_control"]["ttl"] == "1h")
+              "linearVelocity" in CAP["system"][1]["text"] and "Choosing the best way" in CAP["system"][1]["text"] and CAP["system"][1]["cache_control"]["ttl"] == "1h")
         b.history = [{"role": "user", "content": "x"}, {"role": "assistant", "content": "DONE"}]
         b.last_call = 0
         b.prewarm()

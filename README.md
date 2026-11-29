@@ -83,8 +83,9 @@ After that, just open **Eris** from the Desktop. No command window.
 
 ## Eris Unity (teacher mode)
 
-Eris Unity teaches you to make your own open-world story game in Unity, one step at a time,
-and never makes it for you. Every script, line of story, quest and level is yours.
+Eris Unity teaches you to make your own open-world story game in Unity, one step at a time.
+You do every step yourself: she shows you the code to type, and your story, quests, levels
+and art stay yours.
 
 - **Start it:** double-click **Eris Unity.bat** in the Eris folder, or in Settings, then Eris,
   set *Mode* to *Unity teacher* (*Guide* switches back). She remembers the mode.
@@ -93,10 +94,12 @@ and never makes it for you. Every script, line of story, quest and level is your
   quests, inventory, NPCs that walk around, animation, sound, saving, menus and performance.
   The bar at the top shows your lesson. Click **Start** and she teaches it from whatever is on
   your screen, then click **Done** when you've finished it.
-- **She teaches, you make.** In the editor she boxes where things are, as usual. For code she
-  says what the next line must do and names the Unity function for it, and you type it. Red
-  Console errors get explained in plain words, and you fix them. After a step she often adds a
-  short *why* (shown in the chat, read out after the instruction).
+- **She shows you the code, you type it.** In the editor she boxes where things are, as usual.
+  For code she shows exactly what to write, with comments explaining each part, in a code
+  window beside her (numbered and coloured like an editor; a link in the chat opens it again),
+  and boxes where it goes in your file. She never reads code out loud. Red Console errors get
+  explained in plain words, with the fixed lines to type. After a step she often adds a short
+  *why* (shown in the chat, read out after the instruction).
 - **Her Unity handbook.** In Eris Unity she has checked facts about Unity 6: the editor
   in detail (toolbars, Scene view overlays, Inspector menus, the Console), the best way to do
   common jobs (and why), C# the efficient Unity way (and what each common error code means),
@@ -112,7 +115,7 @@ and never makes it for you. Every script, line of story, quest and level is your
   and scenes, the script open in Visual Studio Code or Rider (she finds it from the window
   title; Visual Studio doesn't show the file name there, so she reads that one from the
   screen), and the newest errors in Unity's log. So she can point at the exact line and
-  explain what's wrong with it. You still write the fix.
+  explain what's wrong with it, with the fixed lines to type.
 - **She remembers your game.** When you finish something that lasts (a script, a scene, a
   prefab), she notes it, so later lessons build on what you actually made.
 - **Your notebook.** Every "why" she tells you is kept under its lesson. Click the lesson bar
@@ -272,6 +275,7 @@ If it can't connect, Eris switches to the built-in Windows voice by herself. Use
 - `eris/course.py`: Eris Unity's lessons and your progress through them
 - `eris/unity_book.py`: Eris Unity's handbook of checked Unity 6 facts
 - `eris/unity_project.py`: reads your Unity project (scripts, the open script, log errors)
+- `eris/codeview.py`: the code window (code she shows you to type)
 - `eris/glitch.py`: the Neon look's drifting, glitching banner
 - `eris/hud.py`: the Neon HUD box shapes, drag connector and notes
 - `eris/overlay.py`: the red box (four solid bars plus the in-box type hint)

@@ -472,6 +472,17 @@ def test_eris_unity():
               "C# in Unity" in e.brain.notes[-1] and "Regenerate project files" in e.brain.notes[-1])
         check("...and her rules ask for the efficient, current way in code",
               "efficient, clean, current way" in brain.TEACH)
+        e.voice.said.clear()
+        e.brain.script = ["BOX 100 100 200 130\nSAY Type this into Player.cs, inside the class.\n"
+                          "CODE Player.cs\n// Moves the player\nvoid Update() { }\nEND CODE\nWAIT next"]
+        e.ask("write the movement code")
+        wait_for(lambda: e.waiting == "next" and not e.busy)
+        check("code she shows goes to the code window, and into the chat as a link",
+              ("code", "Player.cs", "// Moves the player\nvoid Update() { }") in ui.cmds
+              and ("code", "Player.cs") in ui.logs)
+        check("...and is never read out", e.voice.said == ["Type this into Player.cs, inside the class."])
+        check("her rules: show the full code with comments, they type it",
+              "CODE block" in brain.TEACH and "comments" in brain.TEACH and "they type it" in brain.TEACH)
         check("...and her rules put your own request first, lessons only on Start",
               "Their own request comes first" in brain.TEACH and "Don't turn it into a lesson" in brain.TEACH)
         course.complete(first)
@@ -496,7 +507,7 @@ def test_eris_unity():
               "Align With View" not in e.brain.notes[0] and "Gizmo" not in e.brain.notes[0]
               and "Window > Layouts" in e.brain.notes[0] and "CharacterController" not in e.brain.notes[0])
         check("the teacher rules and the course go to the AI",
-              "Never write their game for them" in brain.teacher_text() and "1 of 20" in brain.teacher_text())
+              "Their story, dialogue" in brain.teacher_text() and "1 of 20" in brain.teacher_text())
         config.MODE = "guide"
         check("...but not in Guide mode", brain.teacher_text() == "")
     finally:

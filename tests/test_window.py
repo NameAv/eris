@@ -212,6 +212,22 @@ def unity_mode():
     app.update()
     check("the notebook opens with her notes", app._notebook.winfo_exists() and "NOTES" in app.lesson_tag.cget("text"))
     app._notebook.destroy()
+    app.cmd("code", "Player.cs", "// Moves the player\n[SerializeField] private float speed = 5f;")
+    app.log("code", "Player.cs")
+    while not app.q.empty():
+        app._handle(*app.q.get())
+    app.update()
+    view = app.code_view
+    check("code opens in the code window, numbered and coloured",
+          view.win.winfo_exists() and view.text.get("1.0", "1.end").endswith("// Moves the player")
+          and view.text.tag_ranges("comment") and view.text.tag_ranges("attribute"))
+    view.win.destroy()
+    link = [b for b in app.bubbles if "show the code" in str(b.cget("text"))]
+    check("the chat has a link to it", bool(link))
+    link[0].invoke()
+    app.update()
+    check("...which opens it again", view.win.winfo_exists())
+    view.win.destroy()
     app._lesson_done()
     check("Done moves to the next lesson", app.lesson_title.cget("text") == course.LESSONS[1].title)
     course.forget()

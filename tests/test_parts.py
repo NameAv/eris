@@ -41,6 +41,29 @@ def test_protocol():
     check("every reply line kind", ok)
 
 
+def test_code_blocks():
+    from eris.protocol import LineStream
+    ls = LineStream()
+    evs = ls.feed("NOBOX\nSAY Type this into Player.cs.\nCODE Player.cs\nusing UnityEngine;\n\n"
+                  "public class Player : MonoBehaviour\n{\n    // SAY this is just a comment\n")
+    evs += ls.feed("    void Update() { }\n}\nEND CODE\nWAIT next\n")
+    kinds = [e.kind for e in evs]
+    code = [e.value for e in evs if e.kind == "code"][0]
+    check("a CODE block comes out whole, as written", kinds == ["nobox", "say", "code", "wait"]
+          and code["name"] == "Player.cs" and code["text"].startswith("using UnityEngine;")
+          and "    // SAY this is just a comment" in code["text"] and code["text"].endswith("}"), (kinds, code))
+    ls = LineStream()
+    evs = ls.feed("SAY Add this.\n```csharp\nint x = 1;\n```\nEND CODE\nWAIT next\n")
+    check("a ``` fence works too, and a stray END CODE isn't said",
+          [e.kind for e in evs] == ["say", "code", "wait"] and evs[1].value["text"] == "int x = 1;")
+    ls = LineStream()
+    ls.feed("CODE A.cs\nint y = 2;\n")
+    check("a reply that stops inside code still gives the code", ls.flush()[0].value["text"] == "int y = 2;")
+    from eris.codeview import spans
+    tags = {t for _, _, t in spans('    [SerializeField] private float speed = 5f; // how fast "quoted"')}
+    check("code is coloured like an editor", {"attribute", "keyword", "number", "comment"} <= tags, tags)
+
+
 def test_new_lines():
     from eris.protocol import parse_line
     check("KEY: shortcuts written nicely", parse_line("KEY ctrl+shift+s").value == "Ctrl + Shift + S")

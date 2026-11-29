@@ -103,6 +103,7 @@ class App(ctk.CTk):
         self.q = queue.Queue()
         self.log_file = settings.folder() / "eris.log"
         self.bubbles = []
+        self.codes = {}               # file name -> the code she last showed for it
         self.last_eris = None
         self._rects = []
         self._ticks = 0
@@ -213,6 +214,8 @@ class App(ctk.CTk):
             self._clear_chat()
         elif name == "call":
             self._set_call(args[0])
+        elif name == "code":
+            self.show_code(*args)
         elif name == "lesson":
             self.refresh_lesson()
         elif name == "run":
@@ -393,6 +396,14 @@ class App(ctk.CTk):
         for name in ("Start", "Done"):
             self.lesson_btns[name].configure(state="normal" if lesson else "disabled")
 
+    def show_code(self, name, text):
+        """Eris Unity: code for you to type, in the code window beside hers."""
+        from .codeview import CodeWindow
+        self.codes[name] = text
+        if getattr(self, "code_view", None) is None:
+            self.code_view = CodeWindow(self)
+        self.code_view.show(name, text)
+
     def open_notebook(self):
         """Every "why" she's told you, under its lesson. Just notes: nothing to answer."""
         if getattr(self, "_notebook", None) and self._notebook.winfo_exists():
@@ -554,6 +565,14 @@ class App(ctk.CTk):
             b = self._bubble(row, text, T.CARD_2)
             b.pack(side="left")
             self.last_eris = b
+        elif who == "code":                # click it to see that code again
+            name = text
+            b = ctk.CTkButton(row, text=f"{name}   ·   show the code", font=font(12, "bold"), height=30,
+                              corner_radius=T.r(8), fg_color=T.CARD_2, hover_color=T.ACCENT_DIM,
+                              border_width=1, border_color=T.BORDER, text_color=T.TEXT,
+                              command=lambda n=name, c=self.codes.get(name, ""): self.show_code(n, c))
+            b.pack(anchor="w", padx=6)
+            self.last_eris = None
         else:
             colour = {"hint": T.GOLD, "error": T.ERROR}.get(who, T.MUTED)
             b = ctk.CTkLabel(row, text=text, font=font(12), text_color=colour,

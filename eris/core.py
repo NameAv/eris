@@ -1049,6 +1049,13 @@ class Step:
     def on_avatar(self, _):
         self.avatar = True
 
+    def on_code(self, code):
+        """Eris Unity: code for you to type, shown in the code window (never read out)."""
+        e = self.e
+        name = code["name"] or "Code"
+        e.ui.cmd("code", name, code["text"])
+        e.ui.log("code", name)
+
     def on_project(self, fact):
         """Eris Unity: something lasting they made, kept so later lessons build on it."""
         if config.MODE == "unity":

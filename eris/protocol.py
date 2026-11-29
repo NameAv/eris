@@ -13,6 +13,7 @@ The AI is told to answer in this shape (one thing per line):
     PROJECT something they made                <- Eris Unity: kept about their game
     REMEMBER a fact about you                  <- saved to her memory
     PLAN step | step | step                    <- first reply of a task: the steps ahead
+    CODE File.cs / ...lines... / END CODE      <- Eris Unity: code to type, shown in a window
     WAIT click | WAIT next | DONE              <- how this step ends
 or just KEEP (after an automatic look: nothing new, keep waiting). The zoom-in check
 answers BOX or NONE.
@@ -85,23 +86,57 @@ def parse_line(line: str):
     return Event("say", line)   # anything off-format: just say it, rather than lose it
 
 
+CODE_END = {"END CODE", "ENDCODE", "END", "```"}
+
+
 class LineStream:
-    """Feed text chunks in, get complete-line events out."""
+    """Feed text chunks in, get complete-line events out. Lines between CODE and END CODE
+    (or a ``` fence) are kept as they are, as one "code" event: {"name", "text"}."""
 
     def __init__(self):
         self.buf = ""
+        self.code = None          # inside a code block: {"name", "lines"}
 
     def feed(self, chunk: str):
         self.buf += chunk
         out = []
         while "\n" in self.buf:
             line, self.buf = self.buf.split("\n", 1)
-            ev = parse_line(line)
+            ev = self._line(line)
             if ev:
                 out.append(ev)
         return out
 
+    def _line(self, line):
+        bare = line.strip()
+        if self.code is not None:
+            if bare.upper() in CODE_END:
+                return self._end_code()
+            self.code["lines"].append(line.rstrip())
+            return None
+        head = bare.split(" ")[0].upper()
+        if bare.upper() in ("END CODE", "ENDCODE"):
+            return None                     # a stray end (the block already closed on a fence)
+        if head == "CODE" or bare.startswith("```"):
+            name = bare[4:].strip() if head == "CODE" else ""
+            self.code = {"name": name.strip("`: "), "lines": []}
+            return None
+        return parse_line(line)
+
+    def _end_code(self):
+        code, self.code = self.code, None
+        lines = code["lines"]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines and lines[0].strip().startswith("```"):    # a fence inside CODE ... END CODE
+            lines = lines[1:]
+        return Event("code", {"name": code["name"], "text": "\n".join(lines)}) if lines else None
+
     def flush(self):
-        ev = parse_line(self.buf)
-        self.buf = ""
+        line, self.buf = self.buf, ""
+        ev = self._line(line) if line.strip() else None
+        if self.code is not None:           # the reply ended inside a code block
+            ev = self._end_code()
         return [ev] if ev else []

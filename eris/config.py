@@ -14,7 +14,7 @@ LOCAL_MODELS = [   # (name, download size, what it's like) - shown in Settings
 ]
 EFFORT = "low"          # low = fastest replies. Try "medium" if steps get sloppy.
 FAST_MODE = False       # True = up to ~2.5x faster output, but costs 2x per token.
-MAX_TOKENS = 4000        # room for her (hidden) thinking plus the short reply
+MAX_TOKENS = 8000        # room for her (hidden) thinking plus the reply (and any code she shows)
 
 # --- Keys (hold TALK_KEY while speaking) ---
 TALK_KEY = "f8"         # hold to talk

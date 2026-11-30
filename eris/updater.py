@@ -7,6 +7,7 @@ import io
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -34,13 +35,12 @@ def _raw(path):
     return f"https://raw.githubusercontent.com/{config.UPDATE_REPO}/{config.UPDATE_BRANCH}/{path}"
 
 
-def remote_version(manual=False):
-    """Returns the newer version string, or None if up to date / offline / not set up /
-    automatic checks are turned off (manual=True checks anyway)."""
-    if not config.UPDATE_REPO or (config.UPDATES == "off" and not manual):
+def remote_version():
+    """Returns the newer version string, or None if up to date / offline / not set up."""
+    if not config.UPDATE_REPO:
         return None
     try:
-        v = _get(_raw("VERSION")).decode().strip()
+        v = _get(_raw("VERSION") + f"?t={int(time.time())}").decode().strip()   # never a stale copy
     except Exception:
         return None
     return v if _key(v) > _key(local_version()) else None
@@ -52,7 +52,7 @@ def _key(v):
 
 def changes():
     try:
-        return _get(_raw("CHANGES.txt")).decode().strip()
+        return _get(_raw("CHANGES.txt") + f"?t={int(time.time())}").decode().strip()
     except Exception:
         return ""
 

@@ -67,7 +67,6 @@ PANEL_ON_TOP = False    # keep the Eris window above other windows
 # --- Updates (GitHub "owner/repo"; the app checks it on startup) ---
 UPDATE_REPO = "nameAv/eris"
 UPDATE_BRANCH = "main"
-UPDATES = "ask"         # "ask": check on startup and show the Update button. "off": only when you check
 
 # --- Mode ---
 MODE = "guide"          # "guide" (Eris: help with anything) or "unity" (Eris Unity: teaches you

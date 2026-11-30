@@ -115,6 +115,13 @@ def welcome():
     check("click the status to pause her", app.eris.active is False and app.chip_text.cget("text") == "Paused")
     app._toggle_active()
     check("...and again to carry on", app.eris.active is True and app.chip_text.cget("text") == "Ready")
+    app.cmd("update_available", "9.9.9", "Something new.")
+    while not app.q.empty():
+        app._handle(*app.q.get())
+    app.update()
+    check("a new version shows the update card with what's new", app.update_bar.winfo_ismapped()
+          and "v9.9.9" in app.update_tag.cget("text") and app.update_text.cget("text") == "Something new.")
+    app.update_bar.pack_forget()
     app.cmd("pinned", "Google Chrome: Main")
     while not app.q.empty():
         app._handle(*app.q.get())

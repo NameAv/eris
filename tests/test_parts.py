@@ -744,11 +744,12 @@ def test_safe_updates():
         check("huge downloads refused", False)
     except ValueError:
         check("huge downloads refused", True)
-    config.UPDATES = "off"
-    updater._get = lambda url, timeout=10: b"99.0"
-    check("automatic checks can be turned off", updater.remote_version() is None
-          and updater.remote_version(manual=True) == "99.0")
-    config.UPDATES = "ask"
+    asked = []
+    updater._get = lambda url, timeout=10: asked.append(url) or b"99.0"
+    check("a newer version is found, never from a stale copy",
+          updater.remote_version() == "99.0" and "VERSION?t=" in asked[-1])
+    updater._get = lambda url, timeout=10: updater.local_version().encode()
+    check("the same version: nothing to do", updater.remote_version() is None)
     shutil.rmtree(root, ignore_errors=True)
 
 

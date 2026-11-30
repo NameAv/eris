@@ -200,14 +200,13 @@ class App(ctk.CTk):
         elif name == "state":
             self._set_state(*args)
         elif name == "update_available":
-            self.update_version = args[0]
-            self.update_btn.configure(text=f"Update to v{args[0]}")
-            self.update_btn.pack(side="right", padx=(0, 8))
+            self.show_update(*args)
         elif name == "restart":
             updater.restart()
             self._quit()
         elif name == "update_failed":
-            self.update_btn.configure(state="normal", text="Retry update")
+            self.update_now.configure(state="normal", text="Try again")
+            self.update_text.configure(text="The update didn't work (the log says why).")
         elif name == "avatar":
             self.avatar.load()
         elif name == "clear_chat":
@@ -265,12 +264,11 @@ class App(ctk.CTk):
             w.bind("<Button-1>", lambda _e: self._toggle_active())
             w.configure(cursor="hand2")
         names.pack(side="left", padx=12)   # last: when the window is narrow, the subtitle gives way, not the status
-        self.update_btn = ctk.CTkButton(top, text="Update", width=110, height=30, corner_radius=T.r(15),
-                                        fg_color="#1f6b45", hover_color="#185437",
-                                        font=font(12, "bold"), command=self.do_update)
-
         # thin red line
         ctk.CTkFrame(self, fg_color=T.ACCENT, height=2, corner_radius=T.r(1)).pack(fill="x", padx=18)
+        self.update_slot = tk.Frame(self, bg=T.BG)     # the "update ready" banner goes here
+        self.update_slot.pack(fill="x")
+        self._update_banner()
 
         self.lesson_slot = tk.Frame(self, bg=T.BG)     # Eris Unity's lesson bar goes here
         self.lesson_slot.pack(fill="x")
@@ -796,19 +794,51 @@ class App(ctk.CTk):
         self.destroy()
 
     # ---------- updates ----------
-    def check_updates(self, manual=False):
-        v = updater.remote_version(manual)
+    # ---------- updates: one check each time she opens ----------
+    def _update_banner(self):
+        """A card under the header when a new version is ready: what's new, Update now, Later."""
+        bar = self.update_bar = ctk.CTkFrame(self.update_slot, fg_color=T.CARD, corner_radius=T.r(14),
+                                             border_width=1, border_color=T.ACCENT)
+        words = ctk.CTkFrame(bar, fg_color="transparent")
+        words.pack(side="left", fill="x", expand=True, padx=14, pady=8)
+        self.update_tag = ctk.CTkLabel(words, text="", font=font(10, "bold"), text_color=T.ACCENT,
+                                       anchor="w", height=14)
+        self.update_tag.pack(fill="x")
+        self.update_text = ctk.CTkLabel(words, text="", font=font(12), text_color=T.TEXT, anchor="w",
+                                        justify="left", wraplength=220)
+        self.update_text.pack(fill="x")
+        ctk.CTkButton(bar, text="Later", width=54, height=30, corner_radius=T.r(15), font=font(12),
+                      fg_color="transparent", border_width=1, border_color=T.BORDER, hover_color=T.CARD_2,
+                      text_color=T.TEXT, command=lambda: bar.pack_forget()).pack(side="right", padx=(0, 10))
+        self.update_now = ctk.CTkButton(bar, text="Update now", width=96, height=30, corner_radius=T.r(15),
+                                        font=font(12, "bold"), fg_color=T.ACCENT, hover_color=T.ACCENT_HOVER,
+                                        text_color="#ffffff", command=self.do_update)
+        self.update_now.pack(side="right", padx=(0, 8))
+
+    def show_update(self, version, notes=""):
+        self.update_version = version
+        self.update_tag.configure(text=f"UPDATE READY  ·  v{version}")
+        self.update_text.configure(text=notes or "A new version of Eris is ready.")
+        self.update_now.configure(state="normal", text="Update now")
+        self.update_bar.pack(fill="x", padx=18, pady=(10, 0))
+
+    def check_updates(self):
+        """She checks once each time she opens (and when you click Check now)."""
+        if not config.UPDATE_REPO:
+            return
+        self.log("info", "Checking for updates...")
+        v = updater.remote_version()
         if v:
-            notes = updater.changes()
-            self.cmd("update_available", v)
-            self.log("hint", f"New version v{v} is ready. Click the green Update button."
-                     + (f"\n{notes.splitlines()[0]}" if notes else ""))
-        elif manual:
-            self.log("info", "You're on the latest version." if config.UPDATE_REPO
-                     else "Updates aren't set up yet.")
+            notes = updater.changes().splitlines()
+            first = notes[0].split(":", 1)[-1].strip() if notes else ""
+            self.cmd("update_available", v, first[:140] + ("..." if len(first) > 140 else ""))
+            self.log("info", f"Eris v{v} is ready.")
+        else:
+            self.log("info", f"You're up to date (v{updater.local_version()}).")
 
     def do_update(self):
-        self.update_btn.configure(state="disabled", text="Updating...")
+        self.update_now.configure(state="disabled", text="Updating...")
+        self.update_text.configure(text="Downloading and checking it. She'll restart by herself.")
         self.eris.cancel()
 
         def work():

@@ -173,10 +173,11 @@ own password boxes can't be detected, so use the blocklist or the Active switch 
 **How it's protected:**
 - **Locked installs.** Every library is pinned to an exact version, and pip checks each
   download's fingerprint (hash), so a tampered package is refused.
-- **Safe updates.** Updates only install when you click Update. They come only from this repo,
-  over HTTPS, and must be newer than what you have. They can only replace Eris's own files,
-  inside her folder, and new libraries come from the fingerprint-checked lock. You can turn off
-  update checks in Settings, then App.
+- **Safe updates.** She checks once each time she opens; when a new version is ready, a card
+  under her header says what's new, with Update now and Later. Updates only install when you
+  click Update now. They come only from this repo, over HTTPS, and must be newer than what you
+  have. They can only replace Eris's own files, inside her folder, and new libraries come from
+  the fingerprint-checked lock. Settings, then App, then Check now checks by hand.
 - **Your API key** is encrypted with Windows' own protection (DPAPI), tied to your Windows login.
   It's never stored in this repo or sent anywhere except Anthropic.
 - **Privacy** (above): she looks away from passwords, blacks out private fields, and never hears

@@ -64,6 +64,21 @@ def test_code_blocks():
     check("code is coloured like an editor", {"attribute", "keyword", "number", "comment"} <= tags, tags)
 
 
+def test_click_beside_menus():
+    from eris.overlay import pointer_spot
+    screen = (0, 0, 1920, 1080)
+    menu = (100, 50, 430, 640)           # GameObject menu, covering the box below
+    box = (130, 140, 300, 160)            # "3D Object" row
+    check("a menu over the box: the marker goes just right of it, level with the row",
+          pointer_spot(box, [menu], (120, 50), screen) == (426, 125, "left"))
+    check("no room on the right: it goes left, pointing right",
+          pointer_spot((1760, 140, 1900, 160), [(1750, 50, 1910, 640)], (120, 50), screen)[2] == "right")
+    check("a submenu next to it counts as one menu",
+          pointer_spot((450, 140, 600, 160), [menu, (430, 130, 700, 400)], (120, 50), screen)[0] == 696)
+    check("no menu over the box: no marker", pointer_spot(box, [(600, 50, 900, 640)], (120, 50), screen) is None
+          and pointer_spot(box, [], (120, 50), screen) is None)
+
+
 def test_new_lines():
     from eris.protocol import parse_line
     check("KEY: shortcuts written nicely", parse_line("KEY ctrl+shift+s").value == "Ctrl + Shift + S")

@@ -61,6 +61,54 @@ def _hide_from_capture(handles, hidden):
 ON_TOP_SHOWING, ON_TOP_IDLE = 150, 1000   # ms between "back on top" checks
 
 
+def _menus():
+    """Screen rects of Windows' own menus open right now (class #32768)."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.windll.user32
+    found = []
+    name = ctypes.create_unicode_buffer(16)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if u32.IsWindowVisible(hwnd) and u32.GetClassNameW(hwnd, name, 16) and name.value == "#32768":
+            r = wintypes.RECT()
+            u32.GetWindowRect(hwnd, ctypes.byref(r))
+            found.append((r.left, r.top, r.right, r.bottom))
+        return True
+    u32.EnumWindows(each, 0)
+    return found
+
+
+def _screen():
+    """The whole desktop across every monitor: (left, top, right, bottom)."""
+    if sys.platform != "win32":
+        return (0, 0, 1 << 15, 1 << 15)
+    import ctypes
+    m = ctypes.windll.user32.GetSystemMetrics
+    return (m(76), m(77), m(76) + m(78), m(77) + m(79))
+
+
+def pointer_spot(box, menus, size, screen):
+    """Where the "click" marker goes when an open menu covers the box: (x, y, way), just
+    right of the menu pointing left at the row (or left of it, pointing right, when
+    there's no room), or None when no menu covers the box."""
+    x1, y1, x2, y2 = box
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    over = [m for m in menus if m[0] <= cx <= m[2] and m[1] <= cy <= m[3]]
+    if not over:
+        return None
+    left = min(m[0] for m in over)
+    right = max(m[2] for m in over)
+    w, h = size
+    y = int(cy - h / 2)
+    if right + w <= screen[2]:
+        return right - 4, y, "left"
+    return max(screen[0], left - w + 4), y, "right"
+
+
 def _raise(win, handles, only_if_covered=False):
     """Bring a piece to the very top WITHOUT taking keyboard focus from your app.
     only_if_covered: do nothing unless another window (a menu) is over it right now."""
@@ -145,14 +193,16 @@ class Overlay:
         self.pill_shown = False
         self.box_timer = None
         self.flash_jobs = []
-        self.glow = self.extra = None
+        self.glow = self.extra = self.pointer = None
+        self.pointed = None           # where the "click" marker beside an open menu is
         if sys.platform == "win32" and config.BOX_STYLE != "bars":
             try:
                 from .glowbox import GlowBox
                 self.glow = GlowBox(master, self._glow_failed)
                 self.extra = GlowBox(master, self._glow_failed)   # drag arrows, scroll and key notes
+                self.pointer = GlowBox(master, self._glow_failed)  # "click" beside a menu that covers the box
             except Exception:
-                self.glow = self.extra = None   # plain bars instead
+                self.glow = self.extra = self.pointer = None   # plain bars instead
         self.hidden_from_capture = False
         self.apply_capture()
         master.after(ON_TOP_IDLE, self._keep_on_top)
@@ -162,7 +212,7 @@ class Overlay:
         log = getattr(self.master, "_write_log", None)
         if log:
             log("error", f"The HUD box couldn't be drawn ({e}); using the simple box instead.")
-        glows, self.glow, self.extra = (self.glow, self.extra), None, None
+        glows, self.glow, self.extra, self.pointer = (self.glow, self.extra, self.pointer), None, None, None
         for g in glows:
             if g:
                 g.on_fail = None
@@ -174,7 +224,7 @@ class Overlay:
 
     def apply_capture(self):
         """Hide the box from screenshots, unless you want it in your recordings."""
-        groups = [self.handles.get(p) for p in self.pieces] + [[g.hwnd] for g in (self.glow, self.extra) if g]
+        groups = [self.handles.get(p) for p in self.pieces] + [[g.hwnd] for g in (self.glow, self.extra, self.pointer) if g]
         hide = not config.BOX_IN_RECORDINGS
         results = [_hide_from_capture(h, hide) for h in groups if h]
         self.hidden_from_capture = bool(results) and all(results)
@@ -184,9 +234,10 @@ class Overlay:
         box. So while anything is showing, it checks several times a second whether
         something covers it, and only then puts it back on top (never taking the keyboard
         from your app). The check itself costs next to nothing."""
-        for g in (self.glow, self.extra):
+        for g in (self.glow, self.extra, self.pointer):
             if g and g.showing:
                 _raise(g.win, [g.hwnd], only_if_covered=True)
+        self._point_past_menus()
         visible = list(self.bars) if self.rect and not self.glow else []
         if self.rect and self.hint:
             visible.append(self.cap)
@@ -194,7 +245,7 @@ class Overlay:
             visible.append(self.pill)
         for p in visible:
             _raise(p, self.handles.get(p), only_if_covered=True)
-        showing = self.rect or self.pill_shown or any(g and g.showing for g in (self.glow, self.extra))
+        showing = self.rect or self.pill_shown or any(g and g.showing for g in (self.glow, self.extra, self.pointer))
         self.master.after(ON_TOP_SHOWING if showing else ON_TOP_IDLE, self._keep_on_top)
 
     @staticmethod
@@ -355,8 +406,30 @@ class Overlay:
         self._clear_extras()
         if self.glow:
             self.glow.hide()
+        self._point_past_menus()
         for p in self.bars + [self.cap]:
             self._park(p)
+
+    def _point_past_menus(self):
+        """Windows' own menus (a menu bar's dropdown, a right-click menu) stay above every
+        other window, the box included. When one covers the box, a "click" marker goes just
+        outside the menu, level with the row to click, where nothing can cover it."""
+        if not self.pointer:
+            return
+        from .glowbox import render_note
+        spot = None
+        if self.rect:
+            if not getattr(self, "_click_size", None):
+                self._click_size = render_note("click", "left").size
+            spot = pointer_spot(self.rect, _menus(), self._click_size, _screen())
+        if spot == self.pointed:
+            return
+        self.pointed = spot
+        if spot:
+            self.pointer.show_picture(render_note("click", spot[2]), spot[0], spot[1])
+            _raise(self.pointer.win, [self.pointer.hwnd])
+        else:
+            self.pointer.hide()
 
     def status(self, text):
         """Little pill bottom-right, so you see Eris react even with her window hidden."""

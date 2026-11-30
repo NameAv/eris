@@ -622,6 +622,21 @@ def test_which_window():
         state["front"] = chrome_side
         e._pick_window()
         check("mouse on Eris: the app you were last in", e._target_window() is chrome_side)
+        e.pick()
+        check("choosing a window: the next click picks it", e.picking)
+        state["pointer"] = chrome_main
+        e._handle_click(50, 50)
+        check("...and she looks at that one", e.pinned == 1 and not e.picking and e._target_window() is chrome_main)
+        state["front"] = {"hwnd": 3, "name": "Unity", "title": "U", "rect": (0, 0, 10, 10)}
+        state["pointer"] = None
+        e._pick_window()
+        check("a pinned window stays hers, even when you switch apps", e._target_window() is chrome_main)
+        known.pop(1)
+        check("if it's closed, she goes back to following you", e._target_window()["hwnd"] == 3 and e.pinned is None)
+        known[1] = chrome_main
+        e.pin(1)
+        e.pin(None)
+        check("unpinning works", e.pinned is None and ("pinned", "") in ui.cmds)
     finally:
         core.apps.front_window, core.apps.under_pointer, core.apps.window = old
 

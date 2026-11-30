@@ -214,6 +214,10 @@ class App(ctk.CTk):
             self._clear_chat()
         elif name == "call":
             self._set_call(args[0])
+        elif name == "picking":
+            self._aim_icon(args[0])
+        elif name == "pinned":
+            self._aim_icon(bool(args[0]))
         elif name == "code":
             self.show_code(*args)
         elif name == "lesson":
@@ -236,8 +240,10 @@ class App(ctk.CTk):
         self.name_label.pack(anchor="w")
         self.subtitle = ctk.CTkLabel(names, text="", font=font(12), text_color=T.MUTED, height=16)
         self.subtitle.pack(anchor="w")
-        ctk.CTkButton(top, text="Settings", width=78, height=32, corner_radius=T.r(12), font=font(12),
-                      fg_color=T.CARD_2, hover_color=T.BORDER, text_color=T.TEXT,
+        from .icon import gear
+        cog = gear()
+        ctk.CTkButton(top, text="", image=ctk.CTkImage(light_image=cog, dark_image=cog, size=(18, 18)),
+                      width=34, height=32, corner_radius=T.r(12), fg_color=T.CARD_2, hover_color=T.BORDER,
                       command=self.open_settings).pack(side="right")
         self.chip = ctk.CTkFrame(top, fg_color=T.CARD_2, corner_radius=T.r(14), height=28)
         self.chip.pack(side="right", padx=8)
@@ -245,6 +251,10 @@ class App(ctk.CTk):
                                      fg_color=T.CARD_2, hover_color=T.BORDER, command=self._volume_popup)
         self.speaker.pack(side="right")
         self._speaker_icon()
+        self.aim = ctk.CTkButton(top, text="", width=34, height=32, corner_radius=T.r(12),
+                                 fg_color=T.CARD_2, hover_color=T.BORDER, command=self._aim_clicked)
+        self.aim.pack(side="right", padx=(0, 6))
+        self._aim_icon(False)
         self.chip_dot = ctk.CTkFrame(self.chip, width=9, height=9, corner_radius=T.r(4),
                                      fg_color=T.MUTED)
         self.chip_dot.pack(side="left", padx=(11, 6))
@@ -693,6 +703,19 @@ class App(ctk.CTk):
             else:
                 self.ctl_row.pack_forget()
                 self.controls.configure(height=1)      # Tk keeps an emptied frame's old size otherwise
+
+    # ---------- the window she looks at ----------
+    def _aim_icon(self, on):
+        from .icon import target
+        pic = target(on)
+        self.aim.configure(image=ctk.CTkImage(light_image=pic, dark_image=pic, size=(18, 18)))
+
+    def _aim_clicked(self):
+        """Choose the window she looks at (click it next), or unpin the one chosen."""
+        if self.eris.pinned:
+            self.eris.pin(None)
+        else:
+            self.eris.pick()
 
     # ---------- voice: mute and volume ----------
     def _speaker_icon(self):

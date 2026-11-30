@@ -54,6 +54,38 @@ def speaker(on=True, s=72):
     return img
 
 
+def target(on=False, s=72):
+    """The "look at this window" button: crosshairs, red when a window is pinned."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    k = s / 72
+    colour = RED + (255,) if on else (235, 230, 232, 255)
+    w = max(2, int(s / 14))
+    d.ellipse((16 * k, 16 * k, 56 * k, 56 * k), outline=colour, width=w)
+    for a, b in (((36, 6), (36, 24)), ((36, 48), (36, 66)), ((6, 36), (24, 36)), ((48, 36), (66, 36))):
+        d.line((a[0] * k, a[1] * k, b[0] * k, b[1] * k), fill=colour, width=w)
+    d.ellipse((32 * k, 32 * k, 40 * k, 40 * k), fill=colour)
+    return img
+
+
+def gear(s=72):
+    """The settings button: a gear."""
+    import math
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    k, c = s / 72, s / 2
+    white = (235, 230, 232, 255)
+    teeth = []
+    for i in range(16):                       # 8 teeth: outer and inner points in turn
+        a = math.pi * 2 * i / 16
+        r = (30 if i % 2 == 0 else 23) * k
+        for da in (-0.13, 0.13):
+            teeth.append((c + r * math.cos(a + da), c + r * math.sin(a + da)))
+    d.polygon(teeth, fill=white)
+    d.ellipse((c - 10 * k, c - 10 * k, c + 10 * k, c + 10 * k), fill=(0, 0, 0, 0))
+    return img
+
+
 def make():
     draw().save(ICO, sizes=SIZES)
     return ICO

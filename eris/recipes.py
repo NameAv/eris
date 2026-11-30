@@ -69,6 +69,13 @@ def remember(task, app, steps):
     file().write_text(json.dumps(recs[-KEEP:], indent=1), encoding="utf-8")
 
 
+def remove(task):
+    """Forget one kept task (by what you asked)."""
+    recs = [r for r in load() if r.get("task") != task]
+    file().parent.mkdir(parents=True, exist_ok=True)
+    file().write_text(json.dumps(recs, indent=1), encoding="utf-8")
+
+
 def find(task, app):
     """The recipe for a request like this one in this app, or None."""
     w = words(task)

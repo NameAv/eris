@@ -115,6 +115,13 @@ def welcome():
     check("click the status to pause her", app.eris.active is False and app.chip_text.cget("text") == "Paused")
     app._toggle_active()
     check("...and again to carry on", app.eris.active is True and app.chip_text.cget("text") == "Ready")
+    app.cmd("pinned", "Google Chrome: Main")
+    while not app.q.empty():
+        app._handle(*app.q.get())
+    check("the window button shows when a window is pinned", app.aim.cget("image") is not None)
+    app.cmd("pinned", "")
+    while not app.q.empty():
+        app._handle(*app.q.get())
     app._volume_popup()
     app.update()
     check("the speaker opens her volume and mute", app._vol.winfo_exists() and app.vol_slider.get() == config.VOICE_VOLUME)
@@ -251,7 +258,7 @@ def settings_pages():
     w = app._settings
     from eris import recipes
     recipes.remember("add a rigidbody to my player", "Unity", ["Click Player", "Add Component", "Type rigidbody"])
-    for page in ["brain", "voice", "guiding", "privacy", "eris", "keys", "app"]:
+    for page in ["brain", "voice", "guiding", "privacy", "eris", "guides", "keys", "app"]:
         w.show(page)
         w.update()
     check("every settings page builds", True)
@@ -266,6 +273,19 @@ def settings_pages():
                 pass
             yield from texts(child)
     check("Settings shows what she's learned", any("add a rigidbody to my player" in str(t) for t in texts(w)))
+    w.show("guides")
+    w.update()
+    check("Guides lists the kept task with its steps",
+          any("Add a rigidbody to my player" in str(t) for t in texts(w)) and any("2.  Add Component" in str(t) for t in texts(w)))
+    asked = []
+    real_ask, app.eris.ask = app.eris.ask, asked.append
+    w._run_guide("add a rigidbody to my player")
+    app.eris.ask = real_ask
+    w.deiconify()
+    check("Run asks her to do it again", asked == ["add a rigidbody to my player"])
+    recipes.remove("add a rigidbody to my player")
+    check("Remove forgets just that one", recipes.load() == [])
+    w.show("eris")
     recipes.forget()
     w.show("brain")
     w.set(BRAIN="local")

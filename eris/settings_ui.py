@@ -13,13 +13,14 @@ from .speech import PREVIEW, VOICES
 from .theme import font, tint_titlebar
 
 PAGES = [("brain", "Brain"), ("voice", "Voice"), ("guiding", "Guiding"), ("privacy", "Privacy"),
-         ("eris", "Eris"), ("keys", "Keys"), ("app", "App")]
+         ("eris", "Eris"), ("guides", "Guides"), ("keys", "Keys"), ("app", "App")]
 SUBTITLES = {
     "brain": "What does Eris think with?",
     "voice": "How she sounds and how well she hears you.",
     "guiding": "How she points things out on your screen.",
     "privacy": "What she never looks at.",
     "eris": "Her personality, her picture and what she remembers.",
+    "guides": "Tasks she's guided you through. Run one again and every step shows at once.",
     "keys": "Click a key, then press the one you want.",
     "app": "Updates, logs and resetting things.",
 }
@@ -659,6 +660,38 @@ class SettingsWindow(ctk.CTkToplevel):
         if mems:
             self.button(c, "Forget everything", self._forget_all).pack(anchor="w", pady=(10, 0))
         self._learned_card()
+
+    def _page_guides(self):
+        from . import recipes
+        recs = recipes.load()[::-1]
+        if not recs:
+            c = self.card()
+            self.muted(c, "Nothing yet. When she guides you through a task of two or more steps and "
+                          "it goes well, it's kept here.")
+            return
+        for r in recs:
+            c = self.card()
+            top = ctk.CTkFrame(c, fg_color="transparent")
+            top.pack(fill="x")
+            words = ctk.CTkFrame(top, fg_color="transparent")
+            words.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(words, text=r["task"][:1].upper() + r["task"][1:], font=font(15, "bold"),
+                         text_color=T.TEXT, anchor="w", justify="left", wraplength=360).pack(fill="x")
+            done = r.get("uses", 1)
+            self.muted(words, f'{r["app"]}  ·  {len(r["steps"])} steps  ·  done {done} time{"s" * (done != 1)}')
+            self.button(top, "Remove", lambda t=r["task"]: (recipes.remove(t), self.toast("✓ Removed"),
+                                                            self.show("guides")), width=80).pack(side="right")
+            self.button(top, "Run", lambda t=r["task"]: self._run_guide(t), primary=True,
+                        width=70).pack(side="right", padx=(0, 8))
+            for i, step in enumerate(r["steps"], 1):
+                ctk.CTkLabel(c, text=f"{i}.  {step}", font=font(12), text_color=T.MUTED, anchor="w",
+                             justify="left", wraplength=480).pack(fill="x", pady=1)
+
+    def _run_guide(self, task):
+        """Do a kept task again: she asks herself it, and its steps show at once."""
+        self.app.eris.ask(task)
+        self.app.lift()
+        self.iconify()
 
     def _learned_card(self):
         from . import experience, recipes

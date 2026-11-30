@@ -67,6 +67,12 @@ After that, just open **Eris** from the Desktop. No command window.
 - When you need to type something, she shows exactly what to type inside the box.
 - **Next step / F9** is for steps that aren't a click (typing, dragging).
 - **Stop / F10** clears everything. **New task** makes her forget the last task.
+- **Choose the window she looks at:** click the crosshair at the top, then click any window.
+  She looks only at that one (even on another monitor, even when you switch apps) until you
+  click the crosshair again. Without it she uses the window under your mouse when you ask.
+- **Guides:** Settings, then Guides lists the tasks she's guided you through, with their steps.
+  Click Run to do one again (every step shows straight away) or Remove to forget it.
+- **Settings:** the gear at the top.
 - **Pause her:** click her status (Ready) at the top and she ignores the hotkeys until you click
   it again.
 - **Volume:** click the speaker at the top for her volume slider and *Talk out loud* (off: she

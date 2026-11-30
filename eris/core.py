@@ -75,6 +75,8 @@ class Eris:
         self.hint_level = 0     # Eris Unity: how much help you've asked for on this step
         self.ahead = None       # (gen of the step on screen, the next step's words) planned early
         self.focus = None       # {"hwnd", "front"}: the window this task is about (see _pick_window)
+        self.pinned = None      # a window you chose for her to look at, until you unpin it
+        self.picking = False    # waiting for you to click the window to pin
         self.waiting = None     # None | "click" | "next"
         self.steps = 0
         self.talking = False
@@ -710,17 +712,58 @@ class Eris:
         crop = img.crop((a - mon["left"], b - mon["top"], c - mon["left"], d - mon["top"]))
         return ocr.reader().read(crop, a, b)
 
+    # ---------- the window she looks at ----------
+    PICK_TIME = 10      # seconds to click the window to pin
+
+    def pick(self):
+        """You want to choose the window she looks at: the next click picks it."""
+        self.picking = True
+        self.ui.cmd("picking", True)
+        self.ui.log("info", "Click the window I should look at...")
+        timer = threading.Timer(self.PICK_TIME, self._pick_timeout)
+        timer.daemon = True
+        timer.start()
+
+    def _pick_timeout(self):
+        if self.picking:
+            self.picking = False
+            self.ui.cmd("picking", False)
+            self.ui.log("info", "")
+
+    def _pinned_by_click(self):
+        time.sleep(0.05)                      # let the click land, so the pointer is on it
+        self.picking = False
+        win = apps.under_pointer()
+        self.pin(win["hwnd"] if win else None)
+
+    def pin(self, hwnd):
+        """Look at this window (a handle) until you unpin it; None unpins."""
+        win = apps.window(hwnd)
+        self.pinned = win["hwnd"] if win else None
+        self.ui.cmd("pinned", f'{win["name"]}: {win["title"][:40]}' if win else "")
+        self.ui.log("info", f'I\'ll look at {win["name"]} until you unpin it.' if win
+                    else "I'll look at the window you're working in again.")
+
+    def _pinned_window(self):
+        win = apps.window(self.pinned) if self.pinned else None
+        if self.pinned and not win:            # it was closed
+            self.pin(None)
+        return win
+
     def _pick_window(self):
         """You're asking something: which window is it about? The one under your mouse
         (you're usually pointing at what you're working on), else the one in front. Her
         looks stay on it until you switch to another app yourself."""
         front = apps.front_window()
-        win = apps.under_pointer() or front
+        win = self._pinned_window() or apps.under_pointer() or front
         self.focus = {"hwnd": win["hwnd"], "front": front and front["hwnd"]} if win else None
         if win:
             self.ui.log("debug", f"looking at: {win['name']} \"{win['title'][:50]}\"")
 
     def _target_window(self):
+        pinned = self._pinned_window()
+        if pinned:
+            return pinned
         front = apps.front_window()
         f = self.focus
         if not f or (front and front["hwnd"] not in (f["front"], f["hwnd"])):
@@ -898,7 +941,7 @@ class Eris:
                 self.ui.log("error", f"Input problem: {e}")
 
     def on_click(self, x, y, button, pressed):
-        if pressed and self.box:
+        if pressed and (self.box or self.picking):
             self.inbox.put(("click", x, y))
 
     def _wanted(self, key):
@@ -919,6 +962,9 @@ class Eris:
             self.inbox.put(("release", key, None))
 
     def _handle_click(self, x, y):
+        if self.picking:
+            self._pinned_by_click()
+            return
         if not self.box:
             return
         x1, y1, x2, y2 = self.box

@@ -18,8 +18,9 @@ const REST_PER_HOUR = 0.15;      // about 7 hours to recharge
 
 export function newMind(now) {
   return {
-    v: 2,
+    v: 3,
     born: now,
+    lastSeen: now,                            // the last moment she lived through (for catching up)
     seed: Math.floor(Math.random() * 1e9),   // her own taste: two Erises like different things
     place: "home",
     spot: "home-bed",                         // where exactly (see world.js)
@@ -41,6 +42,11 @@ export function newMind(now) {
     feed: [],                                 // what passers-by see: {t, kind, text}
     days: 0,
     lastReflect: null,
+    lastNight: null,                          // the town night she last wrote her journal for
+    hoursHere: 0,                             // town hours at this place, and on this activity
+    hoursOnActivity: 0,
+    found: [],                                // ids of visitors' things she's found: [id, t]
+    today: { places: {} },                    // where her day went (hours), for her journal
     nextId: 1,
   };
 }
@@ -53,14 +59,23 @@ export function upgrade(mind) {
     mind.walk = null;
     mind.v = 2;
   }
+  if (mind.v < 3) {
+    mind.lastSeen = mind.feed.at(-1)?.t ?? mind.born;
+    mind.lastNight = null;
+    mind.hoursHere = 0;
+    mind.hoursOnActivity = 0;
+    mind.found = [];
+    mind.today = { places: {} };
+    mind.v = 3;
+  }
   if (!SPOT[mind.spot] || SPOT[mind.spot].place !== mind.place) mind.spot = defaultSpot(mind.place);
   return mind;
 }
 
 // ---------- visitors ----------
 
-export function clean(text) {
-  return String(text ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+export function clean(text, max = MAX_TEXT) {
+  return String(text ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 /** A visitor does something at a place, or hands her something. Returns {ok, error?}. */
@@ -71,15 +86,15 @@ export function visit(mind, req, now) {
     if (!gift) return { ok: false, error: "Say what you're giving her." };
     addPending(mind, { place: "her", action: "gift", heard: `someone handed you ${aThing(gift)}`, text: gift, gift: true }, now);
     log(mind, now, "visit", `Someone gave Eris ${aThing(gift)}.`);
-    return { ok: true };
+    return { ok: true, id: mind.nextId - 1 };
   }
   const place = PLACE[req.place];
   const act = place?.actions.find(a => a.id === req.action);
   if (!act) return { ok: false, error: "There's nothing like that to do there." };
   if (act.text && !text) return { ok: false, error: "Add a few words first." };
   addPending(mind, { place: place.id, action: act.id, heard: act.heard, text: act.text ? text : "", loud: !!act.loud }, now);
-  log(mind, now, "visit", `${capital(act.heard.replace(/\byour\b/g, "her").replace(/\byou\b/g, "her"))} at ${place.name}${act.text ? `: “${text}”` : ""}.`);
-  return { ok: true };
+  log(mind, now, "visit", `${capital(act.heard.replace(/\byour\b/g, "her").replace(/\byou\b/g, "her"))} at ${place.name}.`);
+  return { ok: true, id: mind.nextId - 1 };
 }
 
 function addPending(mind, ev, now) {
@@ -101,6 +116,7 @@ function aThing(s) {
 export function settle(mind, now) {
   if (mind.walk && now >= mind.walk.end) {
     const w = mind.walk;
+    if (w.to !== mind.place) mind.hoursHere = 0;
     mind.place = w.to;
     mind.spot = w.toSpot;
     mind.walk = null;
@@ -146,6 +162,9 @@ export function perceive(mind, clock) {
     about: here.about,
     things: here.things,
     events,
+    dt: clock.dtHours ?? 0,
+    hoursHere: mind.hoursHere || 0,
+    hoursOnActivity: mind.hoursOnActivity || 0,
     energy: mind.energy,
     mood: mind.mood,
     feeling: mind.feeling,
@@ -236,7 +255,7 @@ export function promptFor(p) {
     `In your hands: ${p.prop === "none" ? "nothing" : p.prop.replace("_", " ")}.`,
     `Things here: ${p.things.join(", ")}.`,
     `Energy ${Math.round(p.energy * 100)}%. Mood ${p.mood.toFixed(2)} (${p.feeling}).`,
-    `Doing: ${p.activity}. Last thought: "${p.thought}"`,
+    `Doing: ${p.activity} (for ${duration(p.hoursOnActivity)}; at ${p.placeName} for ${duration(p.hoursHere)}). Last thought: "${p.thought}"`,
     `How you see yourself: ${p.self}`,
   ];
   if (p.likes.length) lines.push(`You like: ${p.likes.map(([t, s]) => `${t} (${s.toFixed(1)})`).join(", ")}.`);
@@ -251,12 +270,15 @@ export function promptFor(p) {
   return lines.join("\n");
 }
 
+const duration = h => h < 0.1 ? "a moment" : h < 1 ? `about ${Math.round(h * 60 / 5) * 5 || 5} minutes` : h < 1.25 ? "about an hour" : `about ${Math.round(h * 2) / 2} hours`;
+
 export function reflectPromptFor(mind, clock) {
   const today = mind.memories.filter(m => !mind.lastReflect || m.t > mind.lastReflect).slice(-30);
   const ranked = Object.entries(mind.likes).sort((a, b) => b[1] - a[1]);
   return [
     `It's ${partOfDay(clock.hour)} and you're going to bed. Day ${mind.days + 1} in ${TOWN}.`,
     `How you saw yourself this morning: ${mind.self}`,
+    `Where your day went: ${Object.entries(mind.today?.places || {}).sort((a, b) => b[1] - a[1]).map(([id, h]) => `${PLACE[id].name} (${duration(h)})`).join(", ") || "nowhere much"}.`,
     `Today:\n${today.map(m => `- ${m.text}`).join("\n") || "- a quiet day"}`,
     `Things you like most: ${ranked.slice(0, 5).map(([t]) => t).join(", ") || "not sure yet"}.`,
     `Things you dislike: ${ranked.filter(([, s]) => s < 0).slice(-3).map(([t]) => t).join(", ") || "nothing yet"}.`,
@@ -269,11 +291,12 @@ export function reflectPromptFor(mind, clock) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 0));
 
-export function apply(mind, d, now) {
+export function apply(mind, d, now, { quiet = false } = {}) {
   d = sanitize(d);
   const before = mind.place;
   mind.thought = d.thought || mind.thought;
   mind.said = d.say;
+  if (d.activity && d.activity !== mind.activity) mind.hoursOnActivity = 0;
   mind.activity = d.activity || mind.activity;
   mind.feeling = d.feeling || mind.feeling;
   mind.mood = clamp(mind.mood * 0.4 + d.mood * 0.6, -1, 1);
@@ -281,7 +304,10 @@ export function apply(mind, d, now) {
   // what she noticed is no longer waiting for her; it becomes a memory
   const seen = new Set(notice(mind).map(e => e.id));
   for (const e of mind.pending.filter(e => seen.has(e.id))) {
-    remember(mind, now, `${capital(e.heard)}${e.text ? `: "${e.text}"` : ""}.`, d.mood);
+    remember(mind, now, `${capital(mine(e.heard))}${e.text ? `: "${e.text}"` : ""}.`, d.mood);
+    const line = foundLine(e);
+    if (line) log(mind, now, "found", line);
+    mind.found = [...(mind.found || []), [e.id, now]].slice(-60);
   }
   mind.pending = mind.pending.filter(e => !seen.has(e.id));
 
@@ -304,23 +330,31 @@ export function apply(mind, d, now) {
     let spot = SPOT[d.spot]?.place === target ? d.spot : target === mind.place ? mind.spot : defaultSpot(target);
     if (d.pose === "sleep" && target === "home") spot = "home-bed";
     if (d.pose === "sleep" && mind.place === "home") mind.spot = spot;       // straight to bed
-    else if (spot !== mind.spot) walkTo(mind, target, spot, now, d.then);
+    else if (spot !== mind.spot) walkTo(mind, target, spot, now, d.then, quiet);
   }
   // sleeping only happens in bed; anywhere else it's a sit-down
   mind.asleep = d.pose === "sleep" && !mind.walk && mind.spot === "home-bed";
   if (d.pose === "sleep" && !mind.asleep) mind.pose = "sit";
-  log(mind, now, "thought", mind.thought);
-  if (d.say) log(mind, now, "say", `“${d.say}”`);
+  if (!quiet) {
+    log(mind, now, "thought", mind.thought);
+    if (d.say) log(mind, now, "say", `“${d.say}”`);
+  }
   return { moved: mind.place !== before || !!mind.walk };
 }
 
-function walkTo(mind, place, spot, now, then) {
+function walkTo(mind, place, spot, now, then, quiet = false) {
   const pts = route(mind.spot, spot);
   const ms = (routeLength(pts) / WALK_SPEED) * 1000;
   mind.walk = { from: mind.place, to: place, fromSpot: mind.spot, toSpot: spot, pts, start: now, end: now + Math.max(ms, 600) };
   if (then) mind.walk.then = then;
   mind.asleep = false;
-  if (place !== mind.place) log(mind, now, "move", `Eris is walking to ${PLACE[place].name}.`);
+  if (place !== mind.place && !quiet) log(mind, now, "move", `Eris is walking to ${PLACE[place].name}.`);
+}
+
+/** What passers-by see when she finds something a visitor left (it was kept quiet till then). */
+function foundLine(e) {
+  const act = PLACE[e.place]?.actions.find(a => a.id === e.action);
+  return act?.found ? act.found.replace("{t}", e.text) : "";
 }
 
 function sanitize(d) {
@@ -360,24 +394,30 @@ function remember(mind, now, text, mood) {
 }
 
 export function log(mind, now, kind, text) {
-  mind.feed.push({ t: now, kind, text: clean(text).slice(0, 200) || "…" });
+  mind.feed.push({ t: now, kind, text: clean(text, 240) || "…" });
   mind.feed = mind.feed.slice(-60);
 }
 
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+const mine = s => s.replace(/\byour\b/g, "my").replace(/\byou\b/g, "me");
 
 // ---------- one tick ----------
 
 /** Advance her by one moment. `think(perception)` returns a decision (or throws: then the
  *  offline brain decides). `reflect(prompt)` returns {journal, self} or throws.
- *  clock = {now (ms), hour (0-24, town time), dtHours (town hours since the last tick)}. */
-export async function step(mind, clock, { think, reflect } = {}) {
+ *  clock = {now (ms), hour (0-24, town time), day (town day number), dtHours (town hours
+ *  since the last tick)}. quiet: don't log her thoughts (for catching up on missed time). */
+export async function step(mind, clock, { think, reflect, quiet = false } = {}) {
   const { now } = clock;
   settle(mind, now);
   const dt = clamp(clock.dtHours ?? 0, 0, 12);
+  mind.lastSeen = Math.max(mind.lastSeen || 0, now);
   mind.energy = clamp(mind.energy + (mind.asleep ? REST_PER_HOUR : -DRAIN_PER_HOUR) * dt, 0, 1);
 
   if (mind.walk) return { skipped: "walking" };         // she thinks again when she gets there
+  mind.hoursHere = (mind.hoursHere || 0) + dt;
+  mind.hoursOnActivity = (mind.hoursOnActivity || 0) + dt;
+  if (!mind.asleep) { const day = (mind.today ||= { places: {} }).places; day[mind.place] = (day[mind.place] || 0) + dt; }
 
   if (mind.asleep) {
     const wake = notice(mind).some(e => e.loud || e.action === "knock");
@@ -395,10 +435,13 @@ export async function step(mind, clock, { think, reflect } = {}) {
     by = "offline";
     d = offlineDecide(mind, p);
   }
-  apply(mind, d, now);
+  apply(mind, d, now, { quiet });
 
+  // one journal entry a night: the town night runs from noon to noon
+  const night = Number.isFinite(clock.day) ? (clock.hour >= 12 ? clock.day : clock.day - 1) : null;
+  const due = night === null ? !mind.lastReflect || now - mind.lastReflect > 12 * 3600e3 : mind.lastNight !== night;
   let reflected = false;
-  if (mind.asleep && (!mind.lastReflect || now - mind.lastReflect > 12 * 3600e3)) {
+  if (mind.asleep && due) {
     let r;
     try {
       if (!reflect) throw new Error("no brain");
@@ -408,16 +451,54 @@ export async function step(mind, clock, { think, reflect } = {}) {
     }
     mind.days += 1;
     mind.lastReflect = now;
+    mind.lastNight = night;
     const entry = String(r?.journal ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 900)
       || offlineReflect(mind).journal;
     mind.journal.push({ t: now, day: mind.days, text: entry });
     mind.journal = mind.journal.slice(-30);
-    if (r?.self) mind.self = clean(String(r.self)).slice(0, 200) || mind.self;
-    log(mind, now, "journal", `Eris wrote in her journal (day ${mind.days}).`);
+    if (r?.self) mind.self = clean(String(r.self), 200) || mind.self;
+    mind.today = { places: {} };
+    if (!quiet) log(mind, now, "journal", `Eris wrote in her journal (day ${mind.days}).`);
     reflected = true;
   }
   return { by, reflected };
 }
+
+/** She lived through time nobody saw (the server was off, the page was closed): live it
+ *  quickly with the offline brain, one step every 20 town minutes, and leave one line in the
+ *  feed saying what she got up to. `hourAt(t)` and `dayAt(t)` give the town clock at a real
+ *  time t; msPerTownHour is how fast that clock runs. At most maxHours are lived through;
+ *  anything before that just passes. Returns the summary line, or null if little time passed. */
+export async function catchUp(mind, { to, hourAt, dayAt, msPerTownHour = 3600e3, maxHours = 72 }) {
+  const from = mind.lastSeen ?? to;
+  const hours = (to - from) / msPerTownHour;
+  if (!(hours >= 0.5)) return null;
+  const stepMs = msPerTownHour / 3;
+  let t = Math.max(from, to - maxHours * msPerTownHour);
+  const spent = {}, nights = mind.days, foundBefore = (mind.found || []).length;
+  let slept = false;
+  while (t + stepMs <= to) {
+    t += stepMs;
+    await step(mind, { now: t, hour: hourAt(t), day: dayAt(t), dtHours: 1 / 3 }, { quiet: true });
+    if (mind.asleep) slept = true;
+    else if (!mind.walk && mind.place !== "home") spent[mind.place] = (spent[mind.place] || 0) + 1;
+  }
+  settle(mind, to);
+  mind.lastSeen = to;
+  const wrote = mind.days - nights, found = (mind.found || []).length - foundBefore;
+  const bits = [];
+  if (slept) bits.push(wrote > 1 ? `slept ${wrote} nights` : "slept");
+  if (wrote) bits.push(wrote > 1 ? `wrote ${wrote} journal entries` : "wrote in her journal");
+  const most = Object.entries(spent).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => PLACE[id].name);
+  if (most.length) bits.push(`spent time at ${listOf(most)}`);
+  if (found) bits.push(found > 1 ? `found ${found} things people left` : "found something someone left");
+  const line = `While nobody was watching (${awayFor(hours)}), Eris ${bits.length ? listOf(bits) : "pottered about at home"}.`;
+  log(mind, to, "away", line);
+  return line;
+}
+
+const listOf = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
+const awayFor = h => h < 1.5 ? "about an hour" : h < 36 ? `about ${Math.round(h)} hours` : `about ${Math.round(h / 24)} days`;
 
 /** What a browser gets: everything a passer-by could see, nothing they couldn't. */
 export function publicView(mind, now) {
@@ -433,6 +514,7 @@ export function publicView(mind, now) {
     dislikes: ranked.filter(([, s]) => s < -0.1).reverse().slice(0, 6),
     journal: mind.journal.slice(-5),
     feed: mind.feed.slice(-25),
+    found: (mind.found || []).map(([id]) => id).slice(-40),
     waiting,
   };
 }
@@ -446,6 +528,7 @@ export function taste(mind, thing) {
   return ((h >>> 0) % 2001) / 1000 - 1;     // -1..1
 }
 
+const smoothstep = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 function pick(arr, r = Math.random()) { return arr[Math.floor(r * arr.length) % arr.length]; }
 
 // What she does at each place, where, with what in her hands, and what she might think.
@@ -498,7 +581,7 @@ const DOING = {
   ],
 };
 
-const FAVOURITE_HOURS = { home: [6, 9], cafe: [8, 12], library: [11, 16], glasshouse: [13, 18], arcade: [16, 21], pier: [18, 22], observatory: [20, 25], plaza: [0, 24] };
+const FAVOURITE_HOURS = { home: [6, 9], cafe: [8, 12], library: [11, 16], glasshouse: [13, 18], arcade: [16, 21], pier: [18, 22], observatory: [20, 25], plaza: [12, 15] };
 
 /** What she could do at a place at this hour (stargazing waits for dark, and so on). */
 function choices(place, hour) {
@@ -540,14 +623,12 @@ export function offlineDecide(mind, p, r = Math.random) {
     if (p.place !== "home") return decision({ thought: pick(["I'm running on fumes. Home.", "My bed is calling and I'm picking up."], r()), activity: "heading home to sleep", pose: "stand", go_to: "home", spot: "home-bed", feeling: "sleepy", mood: p.mood });
     return decision({ thought: pick(["Good night, town. Behave.", "Today counts. Sleep now."], r()), activity: "asleep under the round window", pose: "sleep", spot: "home-bed", feeling: "sleepy", mood: p.mood + 0.05 });
   }
-  // keep going with what she's doing, now and then
-  const current = DOING[p.place].find(d => d.a === p.activity);
-  if (current && r() < 0.35) {
-    const t = current.t.filter(x => x !== p.thought);
-    return decision({ thought: pick(t, r()), activity: current.a, pose: current.pose, spot: current.spot, prop: current.prop, feeling: p.feeling, mood: p.mood * 0.95 + taste(mind, current.a) * 0.08 });
-  }
-  // wander, sometimes: towards places she likes at this hour
-  if (r() < 0.3) {
+  // after a while she gets restless: the longer she's been somewhere (in town hours), the
+  // likelier she is to move on. Worked out per hour, so it doesn't matter how often she thinks.
+  const dt = clamp(p.dt || 0.1, 0.01, 1);
+  const chance = rate => 1 - Math.exp(-rate * dt);
+  const restless = 0.25 + 1.1 * smoothstep(p.hoursHere / 2.5);
+  if (r() < chance(restless)) {
     const options = PLACES.filter(pl => pl.id !== p.place).map(pl => {
       const [a, b] = FAVOURITE_HOURS[pl.id];
       const h = p.hour < 6 ? p.hour + 24 : p.hour;
@@ -564,8 +645,15 @@ export function offlineDecide(mind, p, r = Math.random) {
       then: { activity: plan.a, pose: plan.pose, prop: plan.prop },
     });
   }
+  // keep going with what she's doing, until she's had enough of it
+  const current = DOING[p.place].find(d => d.a === p.activity);
+  if (current && r() >= chance(0.6 + 1.6 * smoothstep(p.hoursOnActivity / 1.2))) {
+    const t = current.t.filter(x => x !== p.thought);
+    return decision({ thought: pick(t, r()), activity: current.a, pose: current.pose, spot: current.spot, prop: current.prop, feeling: p.feeling, mood: p.mood * 0.95 + taste(mind, current.a) * 0.08 });
+  }
   // otherwise: something here
-  const pickd = pick(choices(p.place, p.hour), r());
+  const here = choices(p.place, p.hour), fresh = here.filter(d => d.a !== p.activity);
+  const pickd = pick(fresh.length ? fresh : here, r());
   const placeFeel = taste(mind, p.placeName);
   const doFeel = taste(mind, pickd.a);
   return decision({
@@ -586,13 +674,25 @@ export function offlineReflect(mind) {
   const best = [...today].sort((a, b) => b.mood - a.mood)[0];
   const worst = [...today].sort((a, b) => a.mood - b.mood)[0];
   const fav = Object.entries(mind.likes).sort((a, b) => b[1] - a[1])[0];
-  const parts = [`Day ${mind.days + 1}.`];
-  parts.push(today.length ? `A lot happened, or at least ${today.length} things did.` : "A quiet day. I didn't mind it.");
-  if (best && best.mood > 0.2) parts.push(`Best bit: ${best.text.replace(/\.$/, "")}.`);
-  if (worst && worst.mood < -0.1 && worst !== best) parts.push(`Less good: ${worst.text.replace(/\.$/, "")}.`);
-  if (fav) parts.push(`I'm starting to think ${fav[0]} might be my favourite thing.`);
-  parts.push("Tomorrow I'll find something new to have an opinion about.");
-  return { journal: parts.join(" "), self: fav ? `I'm Eris: curious, a little bit trouble, and fond of ${fav[0]}.` : mind.self };
+  const day = mind.days + 1;
+  const r = seeded(mind.seed + day * 7919);           // the same night always reads the same
+  const out = Object.entries(mind.today?.places || {}).filter(([id, h]) => id !== "home" && h > 0.2).sort((a, b) => b[1] - a[1]);
+  const parts = [pick(["Dear journal.", "Okay. Today.", "Right then.", ""], r())];
+  if (!out.length) parts.push(pick(["I mostly stayed in. Sometimes a house is the whole world.", "A home day. The kettle and I had a lot to discuss."], r()));
+  else if (out[0][1] > 2.5) parts.push(pick([`I spent most of the day at ${PLACE[out[0][0]].name}.`, `${PLACE[out[0][0]].name} got most of my day, and it earned it.`], r()));
+  else parts.push(`I drifted about: ${listOf(out.slice(0, 3).map(([id]) => PLACE[id].name))}.`);
+  if (today.length === 1) parts.push(`One thing stood out: ${uncapital(today[0].text)}`);
+  else {
+    parts.push(today.length === 0 ? "Nothing much happened, and I didn't mind." : today.length < 5 ? "A few things happened." : "A lot happened.");
+    if (best && best.mood > 0.2) parts.push(`Best bit: ${uncapital(best.text)}`);
+    if (worst && worst.mood < -0.1 && worst !== best) parts.push(`Less good: ${uncapital(worst.text)}`);
+  }
+  if (fav && fav[1] > 0.3 && !parts.some(x => x.includes(fav[0]))) parts.push(pick([`I'm starting to think ${fav[0]} might be my favourite thing.`, `Current favourite thing: ${fav[0]}. Subject to change.`], r()));
+  parts.push(pick(["Tomorrow I'll find something new to have an opinion about.", "Lights out. The town can mind itself till morning.", "Tomorrow: more of the good stuff, less of the rest.", "I wonder what tomorrow's hiding."], r()));
+  return { journal: parts.filter(Boolean).join(" "), self: fav && fav[1] > 0.3 ? `I'm Eris: curious, a little bit trouble, and fond of ${fav[0]}.` : mind.self };
 }
+
+const uncapital = s => /^I\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+function seeded(seed) { return () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296; }
 
 export { OFFERINGS };

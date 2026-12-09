@@ -56,10 +56,15 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
       Done. Seen in screenshots. Still to do in 5: her hair hides her face from above.
 
 ### 2. Her life goes on when nobody's watching
-- [ ] Catch-up: after a gap (server off, demo tab closed), simulate the missed time cheaply
+- [x] Catch-up: after a gap (server off, demo tab closed), simulate the missed time cheaply
       with the offline brain: she sleeps through nights, writes journals, wanders. A short
       "while you were away" line.
-- [ ] Demo clock that keeps going while the tab is closed (capped), saved with her.
+      Done: `catchUp` in mind.js (20-minute steps, up to 3 days), used by the server's tick
+      and the demo. Also: one journal a town night (it was once per 12 real hours, so the
+      demo only wrote one a day), restlessness per town hour instead of per tick, visitors'
+      words stay hidden until she finds them ("found" lines), a better offline journal.
+- [x] Demo clock that keeps going while the tab is closed (capped), saved with her.
+      Done: the clock is anchored to a real time and saved; a background tab catches up too.
 
 ### 3. A town that changes
 - [ ] Daily discoveries, the same everywhere for a given date: a book on the returns shelf,
@@ -120,3 +125,4 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
 
 - v0.1 (evening): town, mind, server, demo, preview published.
 - 1 done: ground, spots, props, life-size Eris, plaza ring path. 19 tests.
+- 2 done: catch-up after time away (server and demo), nightly journals by town day. 24 tests.

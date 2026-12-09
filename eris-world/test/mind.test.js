@@ -129,7 +129,9 @@ test("old saves are brought up to date", () => {
   const old = { ...Mind.newMind(0), v: 1, place: "library", asleep: false, walk: { from: "home", to: "library", pts: [[0, 0]], start: 0, end: 1 } };
   delete old.spot; delete old.prop;
   const m = Mind.upgrade(old);
-  assert.equal(m.v, 2);
+  assert.equal(m.v, 3);
+  assert.equal(m.hoursHere, 0);
+  assert.ok(Number.isFinite(m.lastSeen));
   assert.equal(m.spot, "library-steps");
   assert.equal(m.prop, "none");
   assert.equal(m.walk, null);
@@ -181,6 +183,77 @@ test("gifts and the bell reach her anywhere; a knock wakes her", async () => {
   Mind.visit(n, { offering: "a red marble" }, 0);
   Mind.visit(n, { place: "plaza", action: "bell" }, 0);
   assert.equal(Mind.notice(n).length, 2);
+});
+
+test("what visitors leave stays a surprise until she finds it", async () => {
+  const m = awake(0);
+  const r = Mind.visit(m, { place: "home", action: "note", text: "you're brilliant" }, 0);
+  assert.equal(r.ok, true);
+  assert.ok(Number.isInteger(r.id));
+  assert.ok(!JSON.stringify(Mind.publicView(m, 0)).includes("brilliant"), "nobody can read it before she does");
+  m.place = "home"; m.spot = "home-step";
+  await Mind.step(m, { now: 1000, hour: 10, dtHours: 0 });
+  const v = Mind.publicView(m, 1000);
+  assert.ok(v.feed.some(f => f.kind === "found" && f.text.includes("brilliant")));
+  assert.ok(v.found.includes(r.id));
+});
+
+test("one journal entry a night, by the town's clock", async () => {
+  const m = awake(0);
+  Object.assign(m, { place: "home", spot: "home-step", energy: 0.1 });
+  await Mind.step(m, { now: 0, hour: 23, day: 5, dtHours: 0 });
+  assert.equal(m.asleep, true);
+  assert.equal(m.journal.length, 1);
+  // a knock at two in the morning gets her up; back to bed, no second entry
+  Mind.visit(m, { place: "home", action: "knock" }, 10);
+  await Mind.step(m, { now: 20, hour: 2, day: 6, dtHours: 0 });
+  assert.equal(m.asleep, false);
+  Mind.settle(m, 1e6);
+  await Mind.step(m, { now: 1e6, hour: 2.5, day: 6, dtHours: 0 });
+  assert.equal(m.asleep, true);
+  assert.equal(m.journal.length, 1);
+  // the next night, a new entry (in the demo a town night is minutes long)
+  Object.assign(m, { asleep: false, energy: 0.1 });
+  await Mind.step(m, { now: 2e6, hour: 22, day: 6, dtHours: 0 });
+  assert.equal(m.journal.length, 2);
+});
+
+test("she settles into things: moving on depends on time, not on how often she thinks", () => {
+  const trials = (dt, hoursHere) => {
+    let moved = 0;
+    for (let i = 0; i < 400; i++) {
+      const m = awake(0);
+      Object.assign(m, { place: "library", spot: "library-bench", activity: "reading under the lamp", hoursHere, hoursOnActivity: hoursHere });
+      const d = Mind.offlineDecide(m, Mind.perceive(m, { hour: 13, dtHours: dt }));
+      if (d.go_to !== "stay") moved++;
+    }
+    return moved / 400;
+  };
+  assert.ok(trials(1 / 40, 0.1) < 0.05, "on a 90-second tick she rarely gets up and goes");
+  assert.ok(trials(1 / 3, 3) > 0.2, "after three hours somewhere she's likely to move on");
+});
+
+test("catching up: she lives through the hours nobody saw", async () => {
+  const m = awake(0);
+  Object.assign(m, { place: "cafe", spot: "cafe-table", energy: 0.5, lastSeen: 0 });
+  const H = 60e3;                                        // the demo: a town hour is a real minute
+  Mind.visit(m, { place: "library", action: "book", text: "The Lantern Atlas" }, 0);
+  const hourAt = t => (18 + t / H) % 24, dayAt = t => Math.floor((18 + t / H) / 24);
+  // from six in the evening to two the next afternoon: one night
+  const line = await Mind.catchUp(m, { to: 20 * H, hourAt, dayAt, msPerTownHour: H });
+  assert.match(line, /While nobody was watching \(about 20 hours\), Eris/);
+  assert.match(line, /slept/);
+  assert.equal(m.journal.length, 1, "one night, one entry");
+  assert.equal(m.lastSeen, 20 * H);
+  assert.equal(m.feed.at(-1).kind, "away");
+  assert.ok(m.feed.filter(f => f.kind === "thought").length < 3, "the feed isn't flooded");
+  assert.equal(await Mind.catchUp(m, { to: 20 * H + 1000, hourAt, dayAt, msPerTownHour: H }), null, "nothing to catch up on");
+  // a very long gap: only the last few days are lived through
+  const t0 = Date.now();
+  const long = await Mind.catchUp(m, { to: 20 * H + 1000 * H, hourAt, dayAt, msPerTownHour: H, maxHours: 72 });
+  assert.match(long, /about 42 days/);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(m.journal.length >= 3 && m.journal.length <= 5);
 });
 
 test("visitor text can't inject markup", () => {
@@ -259,6 +332,22 @@ test("the server saves her, answers visits and rate-limits them", async () => {
     world.stop();
     server.close();
   }
+});
+
+test("after the server's been off, she's lived through the gap", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eris-"));
+  const file = path.join(dir, "eris.json");
+  const m = Mind.newMind(0);
+  Object.assign(m, { asleep: false, place: "library", spot: "library-bench", energy: 0.6, lastSeen: 0 });
+  fs.writeFileSync(file, JSON.stringify(m));
+  let t = 14 * H;                                        // switched off at six in the evening, back at eight
+  const world = createWorld({ file, clock: () => t, hourOf: x => (18 + x / H) % 24, dayOf: x => Math.floor((18 + x / H) / 24), logger: quiet });
+  await world.tick();
+  world.stop();
+  assert.ok(world.mind.feed.some(f => f.kind === "away" && /about 14 hours/.test(f.text)));
+  assert.equal(world.mind.journal.length, 1);
+  assert.equal(world.mind.lastSeen, t);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).lastSeen, t, "and that's saved");
 });
 
 test("when Claude fails she thinks offline, and rests the brain", async () => {

@@ -21,8 +21,8 @@ export const PLACES = [
       { id: "home-bed", name: "her bed (inside)", at: [0, 3.3], face: Math.PI, indoor: true },
     ],
     actions: [
-      { id: "knock", label: "Knock on her door", heard: "someone knocked on your door" },
-      { id: "note", label: "Slip a note under the door", heard: "someone slipped a note under your door", text: true },
+      { id: "knock", label: "Knock on her door", heard: "someone knocked on your door", found: "Eris answered a knock at her door." },
+      { id: "note", label: "Slip a note under the door", heard: "someone slipped a note under your door", found: "Eris found a note under her door: “{t}”.", text: true },
     ],
   },
   {
@@ -36,8 +36,8 @@ export const PLACES = [
       { id: "plaza-bell", name: "the foot of the bell tower", at: [-8.24, -6.51], face: Math.atan2(-9.5, -7.5) },
     ],
     actions: [
-      { id: "bell", label: "Ring the town bell", heard: "someone rang the town bell", loud: true },
-      { id: "coin", label: "Toss a coin and make a wish", heard: "someone tossed a coin in the fountain and made a wish", text: true },
+      { id: "bell", label: "Ring the town bell", heard: "someone rang the town bell", found: "Eris heard the town bell ring.", loud: true },
+      { id: "coin", label: "Toss a coin and make a wish", heard: "someone tossed a coin in the fountain and made a wish", found: "Eris spotted a new coin in the fountain. The wish stays secret.", text: true },
     ],
   },
   {
@@ -51,8 +51,8 @@ export const PLACES = [
       { id: "cafe-window", name: "the window seat (inside)", at: [3.2, 3.9], face: Math.PI, indoor: true },
     ],
     actions: [
-      { id: "tea", label: "Leave her a drink", heard: "someone left you a drink at the counter", text: true },
-      { id: "song", label: "Pick a song on the jukebox", heard: "someone picked a song on the jukebox", text: true },
+      { id: "tea", label: "Leave her a drink", heard: "someone left you a drink at the counter", found: "Eris found a drink waiting for her at the counter: {t}.", text: true },
+      { id: "song", label: "Pick a song on the jukebox", heard: "someone picked a song on the jukebox", found: "Eris heard the song someone picked on the jukebox: “{t}”.", text: true },
     ],
   },
   {
@@ -66,7 +66,7 @@ export const PLACES = [
       { id: "library-stacks", name: "the tall shelves (inside)", at: [0, 4.3], face: Math.PI, indoor: true },
     ],
     actions: [
-      { id: "book", label: "Leave a book on the returns shelf", heard: "someone left a book on the returns shelf", text: true },
+      { id: "book", label: "Leave a book on the returns shelf", heard: "someone left a book on the returns shelf", found: "Eris found a book on the returns shelf: “{t}”.", text: true },
     ],
   },
   {
@@ -79,8 +79,8 @@ export const PLACES = [
       { id: "glass-moth", name: "the moth's corner", at: [3.6, 2.1], face: 0.8 },
     ],
     actions: [
-      { id: "seed", label: "Plant a seed", heard: "someone planted a seed in the glasshouse", text: true },
-      { id: "water", label: "Water the plants", heard: "someone watered the plants" },
+      { id: "seed", label: "Plant a seed", heard: "someone planted a seed in the glasshouse", found: "Eris found a new seedling in the glasshouse: {t}.", text: true },
+      { id: "water", label: "Water the plants", heard: "someone watered the plants", found: "Eris noticed someone had watered the plants." },
     ],
   },
   {
@@ -93,7 +93,7 @@ export const PLACES = [
       { id: "obs-chart", name: "the star chart", at: [0, 4.3], face: Math.PI },
     ],
     actions: [
-      { id: "star", label: "Point the telescope at something", heard: "someone pointed the telescope at something", text: true },
+      { id: "star", label: "Point the telescope at something", heard: "someone pointed the telescope at something", found: "Eris found the telescope pointed at {t}.", text: true },
     ],
   },
   {
@@ -106,7 +106,7 @@ export const PLACES = [
       { id: "pier-shore", name: "the water's edge", at: [-4.6, 4.0], face: Math.PI },
     ],
     actions: [
-      { id: "boat", label: "Send a paper boat", heard: "someone sent a paper boat across the lake", text: true },
+      { id: "boat", label: "Send a paper boat", heard: "someone sent a paper boat across the lake", found: "Eris caught a paper boat at the pier. It said: “{t}”.", text: true },
     ],
   },
   {
@@ -120,8 +120,8 @@ export const PLACES = [
       { id: "arcade-inside", name: "the back of the arcade (inside)", at: [-2.9, 3.6], face: Math.PI, indoor: true },
     ],
     actions: [
-      { id: "score", label: "Set a high score", heard: "someone set a new high score", text: true },
-      { id: "claw", label: "Win her a prize from the claw machine", heard: "someone won you a prize from the claw machine", text: true },
+      { id: "score", label: "Set a high score", heard: "someone set a new high score", found: "Eris saw a new high score on the board: {t}.", text: true },
+      { id: "claw", label: "Win her a prize from the claw machine", heard: "someone won you a prize from the claw machine", found: "Eris found a prize from the claw machine waiting for her: {t}.", text: true },
     ],
   },
 ];

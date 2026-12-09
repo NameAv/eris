@@ -10,7 +10,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { newMind, upgrade, step, visit, publicView, log } from "./public/mind.js";
+import { newMind, upgrade, step, catchUp, visit, publicView, log } from "./public/mind.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -21,6 +21,11 @@ export function localHour(now) {
   return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
 }
 
+/** The town's day number: days since 1970 by this computer's calendar. */
+export function localDay(now) {
+  return Math.floor((now - new Date(now).getTimezoneOffset() * 60e3) / 86400e3);
+}
+
 /** Everything that keeps her alive. Clock and brain can be swapped out for tests. */
 export function createWorld({
   file = process.env.ERIS_DATA || path.join(here, "data", "eris.json"),
@@ -28,10 +33,10 @@ export function createWorld({
   brain = null,
   clock = () => Date.now(),
   hourOf = localHour,
+  dayOf = localDay,
   logger = console,
 } = {}) {
   let mind = load(file, clock(), logger);
-  let lastTick = clock();
   let timer = null, busy = false, offlineUntil = 0, stopped = false;
   const listeners = new Set();
 
@@ -60,8 +65,12 @@ export function createWorld({
     busy = true;
     try {
       const now = clock();
-      const result = await step(mind, { now, hour: hourOf(now), dtHours: (now - lastTick) / 3600e3 }, { think, reflect });
-      lastTick = now;
+      // the server was off, or the computer asleep: she lived through it all the same
+      if (now - (mind.lastSeen ?? now) > 30 * 60e3) {
+        const line = await catchUp(mind, { to: now, hourAt: hourOf, dayAt: dayOf });
+        if (line) logger.info?.(`[eris] ${line}`);
+      }
+      const result = await step(mind, { now, hour: hourOf(now), day: dayOf(now), dtHours: (now - (mind.lastSeen ?? now)) / 3600e3 }, { think, reflect });
       if (!result.skipped) logger.info?.(`[eris] ${mind.place}${mind.walk ? ` -> ${mind.walk.to}` : ""}: ${mind.thought}`);
       changed();
     } catch (err) {

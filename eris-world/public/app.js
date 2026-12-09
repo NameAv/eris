@@ -8,6 +8,7 @@ import { PLACES, PLACE, OFFERINGS, TOWN } from "./world.js";
 const $ = id => document.getElementById(id);
 const DEMO_KEY = "eris-world-demo-v1";
 const DEMO_SPEED = 60;                 // demo: one real second is one town minute
+const TOWN_HOUR_MS = 3600e3 / DEMO_SPEED;
 
 let view = null, receivedAt = 0, offset = 0, mode = "connecting";
 let tab = "feed", picked = "plaza", act = null;
@@ -45,44 +46,64 @@ function setMode(m, label) {
 }
 
 // --- demo: her mind runs in this tab ---
-let dm, demoHour, lastStep = 0, sample = null, claudeOn = false, claudeRestUntil = 0, busy = false;
+// The town clock is anchored at a real moment (demoAt) and runs DEMO_SPEED times faster.
+let dm, demoHour = 8, demoDay = 0, demoAt = Date.now(), lastStep = 0, sample = null, claudeOn = false, claudeRestUntil = 0, busy = false;
 
-function startDemo() {
+function demoClock(t = Date.now()) {
+  const h = demoHour + (t - demoAt) / TOWN_HOUR_MS;
+  return { hour: ((h % 24) + 24) % 24, day: demoDay + Math.floor(h / 24) };
+}
+
+async function startDemo() {
   setMode("demo", "Demo");
-  try { const saved = JSON.parse(localStorage.getItem(DEMO_KEY)); if (saved?.mind?.v >= 1) { dm = Mind.upgrade(saved.mind); demoHour = saved.hour; } } catch {}
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEMO_KEY));
+    if (saved?.mind?.v >= 1) { dm = Mind.upgrade(saved.mind); demoHour = saved.hour; demoDay = saved.day ?? 0; demoAt = saved.at ?? dm.lastSeen ?? Date.now(); }
+  } catch {}
   if (!dm) {
     dm = Mind.newMind(Date.now());
     Object.assign(dm, { asleep: false, pose: "stand", energy: 0.95, mood: 0.4, feeling: "curious", activity: "stepping out of the Red House", thought: "New town, new everything. Let's go and have opinions." });
     Mind.log(dm, Date.now(), "thought", dm.thought);
-    demoHour = 8;
   }
-  if (dm.walk) { dm.place = dm.walk.to; dm.spot = dm.walk.toSpot; dm.walk = null; }   // a walk that was under way has ended
+  await catchUpDemo();
   publishDemo();
   setInterval(demoTick, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) demoTick(); });
   // a real Claude mind, if this page is allowed to ask Claude (claude.ai artifacts)
   window.claude?.use?.("sample").then(s => { if (s) { sample = s; $("claude").style.display = ""; } }).catch(() => {});
 }
 
+// the town kept going while this page was closed (or asleep in a background tab)
+async function catchUpDemo() {
+  const now = Date.now();
+  if (now - (dm.lastSeen ?? now) < 2 * TOWN_HOUR_MS) return;
+  busy = true;
+  try { await Mind.catchUp(dm, { to: now, hourAt: t => demoClock(t).hour, dayAt: t => demoClock(t).day, msPerTownHour: TOWN_HOUR_MS }); }
+  finally { busy = false; }
+  lastStep = now;
+}
+
 async function demoTick() {
   const now = Date.now();
-  demoHour = (demoHour + DEMO_SPEED / 3600) % 24;
   const gap = claudeOn ? 12000 : 5000;
   if (now - lastStep < gap || busy) return publishDemo(false);
+  await catchUpDemo();
   busy = true;
-  const dtHours = lastStep ? ((now - lastStep) / 1000) * DEMO_SPEED / 3600 : 0;
+  const dtHours = (now - (dm.lastSeen ?? now)) / TOWN_HOUR_MS;
   lastStep = now;
   try {
     const useClaude = claudeOn && sample && now > claudeRestUntil;
-    await Mind.step(dm, { now, hour: demoHour, dtHours }, useClaude ? { think: claudeThink, reflect: claudeReflect } : {});
+    const c = demoClock(now);
+    await Mind.step(dm, { now, hour: c.hour, day: c.day, dtHours }, useClaude ? { think: claudeThink, reflect: claudeReflect } : {});
   } finally { busy = false; }
   publishDemo();
 }
 
-
 function publishDemo(save = true) {
   const now = Date.now();
-  receive({ ...Mind.publicView(dm, now), hour: demoHour, live: false });
-  if (save) try { localStorage.setItem(DEMO_KEY, JSON.stringify({ mind: dm, hour: demoHour })); } catch {}
+  const c = demoClock(now);
+  receive({ ...Mind.publicView(dm, now), hour: c.hour, live: false });
+  if (save) try { localStorage.setItem(DEMO_KEY, JSON.stringify({ mind: dm, hour: c.hour, day: c.day, at: now })); } catch {}
 }
 
 async function askClaude(prompt, schema) {
@@ -110,7 +131,7 @@ function frame(ms) {
   requestAnimationFrame(frame);
   if (!view) return;
   const now = Date.now() + offset;
-  const hour = mode === "live" ? view.hour + (Date.now() - receivedAt) / 3600e3 : demoHour;
+  const hour = mode === "live" ? view.hour + (Date.now() - receivedAt) / 3600e3 : demoClock().hour;
   town.frame(ms / 1000, { pos: Mind.position(view, now), hour, now });
   placeBubble();
   $("clock").textContent = `${TOWN} · ${fmtHour(hour)} · Day ${view.days + 1}`;

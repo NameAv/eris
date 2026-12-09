@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as Mind from "../public/mind.js";
-import { PLACES, PLACE, route, along, routeLength } from "../public/world.js";
+import { PLACES, PLACE, SPOT, SPOT_IDS, LAKE, HILL, PLAZA_RING, BELL_TOWER, HUB, route, along, routeLength, spotPose, groundHeight, defaultSpot, toWorld } from "../public/world.js";
 import { createWorld, createHttp } from "../server.js";
 
 const H = 3600e3;
@@ -16,14 +16,63 @@ function awake(now = 0) {
   return m;
 }
 
-test("routes go through the plaza and end at the door", () => {
-  const pts = route("home", "pier");
-  assert.deepEqual(pts[0], PLACE.home.door);
-  assert.deepEqual(pts[1], PLACE.plaza.door);
-  assert.deepEqual(pts.at(-1), PLACE.pier.door);
-  const end = along(pts, 1);
-  assert.deepEqual(end.slice(0, 2), PLACE.pier.door);
+const near = (a, b, d = 0.01) => Math.hypot(a[0] - b[0], a[1] - b[1]) < d;
+
+test("routes go spot to spot, out of the door and through the plaza", () => {
+  const pts = route("home-step", "pier-end");
+  const start = spotPose("home-step"), end = spotPose("pier-end");
+  assert.ok(near(pts[0], [start.x, start.z]));
+  for (const id of ["home", "pier"]) assert.ok(pts.some(p => near(p, PLACE[id].door)), `passes ${id}'s door`);
+  assert.ok(pts.some(p => Math.abs(Math.hypot(p[0], p[1]) - PLAZA_RING) < 0.01), "and round the plaza");
+  const last = along(pts, 1);
+  assert.ok(near([last.x, last.z], [end.x, end.z]));
+  assert.equal(last.y, 0.8, "she ends up on the deck, not in the lake");
   assert.ok(routeLength(pts) > 50);
+  assert.deepEqual(route("home-step", "home-step"), []);
+});
+
+test("she never walks through the fountain, the bell tower or anyone's house", () => {
+  const tower = toWorld(PLACE.plaza, BELL_TOWER);
+  for (const from of SPOT_IDS) for (const to of SPOT_IDS) {
+    const pts = route(from, to);
+    if (!pts.length) continue;
+    const a = spotPose(from), b = spotPose(to);
+    for (let i = 0; i <= 300; i++) {
+      const p = along(pts, i / 300);
+      const atEnd = Math.hypot(p.x - a.x, p.z - a.z) < 0.7 || Math.hypot(p.x - b.x, p.z - b.z) < 0.7;
+      if (!atEnd) assert.ok(Math.hypot(p.x - PLACE.plaza.x, p.z - PLACE.plaza.z) > 4.8, `${from} -> ${to} goes through the fountain`);
+      assert.ok(Math.hypot(p.x - tower[0], p.z - tower[1]) > 1.3, `${from} -> ${to} goes through the bell tower`);
+      for (const pl of PLACES) {
+        if (pl.id === HUB || pl.id === SPOT[from].place || pl.id === SPOT[to].place) continue;
+        assert.ok(Math.hypot(p.x - pl.x, p.z - pl.z) > 6.5, `${from} -> ${to} goes through ${pl.id}`);
+      }
+    }
+  }
+});
+
+test("the ground: flat town, the observatory up its hill, the lake in a hollow", () => {
+  assert.equal(groundHeight(0, 0), 0);
+  assert.ok(Math.abs(groundHeight(HILL.x, HILL.z) - HILL.top) < 1e-9);
+  assert.ok(groundHeight(LAKE.x, LAKE.z) < LAKE.water, "the lake bed is under the water");
+  const up = route("plaza-fountain", "obs-telescope");
+  const ys = [0, 0.5, 0.8, 1].map(f => along(up, f).y);
+  assert.ok(ys[0] < 0.01 && ys[3] > 6.9, "she climbs the hill");
+  assert.ok(ys.every((y, i) => i === 0 || y >= ys[i - 1] - 1e-9), "and never dips on the way up");
+  // walking off the pier: along the deck, then down to the shore
+  const off = route("pier-end", "pier-shore");
+  assert.equal(along(off, 0.3).y, 0.8);
+  assert.ok(Math.abs(along(off, 1).y - spotPose("pier-shore").y) < 1e-9);
+});
+
+test("every spot is real: in its place, facing somewhere, seats at sitting height", () => {
+  for (const id of SPOT_IDS) {
+    const s = SPOT[id], p = spotPose(id);
+    assert.ok(PLACE[s.place].spots.some(x => x.id === id));
+    assert.ok([p.x, p.z, p.y, p.h].every(Number.isFinite), id);
+    if (s.seat !== undefined) assert.ok(s.seat >= 0 && s.seat <= 1, id);
+    assert.ok(Math.hypot(p.x - PLACE[s.place].x, p.z - PLACE[s.place].z) < 12, `${id} is near ${s.place}`);
+  }
+  for (const p of PLACES) assert.ok(!SPOT[defaultSpot(p.id)].indoor);
 });
 
 test("a decision moves her, and she arrives when the walk ends", async () => {
@@ -36,6 +85,58 @@ test("a decision moves her, and she arrives when the walk ends", async () => {
   Mind.settle(m, m.walk.end + 1);
   assert.equal(m.place, "library");
   assert.equal(m.walk, null);
+});
+
+test("she moves between spots in the same place, and does what she came for", () => {
+  const m = awake(0);
+  m.place = "cafe"; m.spot = "cafe-terrace";
+  Mind.apply(m, { thought: "Menu first.", activity: "reading the menu", pose: "think", go_to: "stay", spot: "cafe-menu", prop: "none", mood: 0.3, opinions: [] }, 0);
+  assert.equal(m.walk.to, "cafe");
+  assert.equal(m.walk.toSpot, "cafe-menu");
+  assert.ok(m.walk.end - m.walk.start < 5000, "a few steps, not a trip round town");
+  assert.ok(!m.feed.some(f => f.kind === "move"), "no 'walking to' for a few steps");
+  // a spot at another place is ignored when she's staying put
+  const n = awake(0);
+  Mind.apply(n, { thought: "hm", pose: "stand", go_to: "stay", spot: "pier-end", prop: "cup", mood: 0, opinions: [] }, 0);
+  assert.equal(n.walk, null);
+  assert.equal(n.prop, "cup");
+  // the plan for when she gets there
+  const o = awake(0);
+  o.place = "plaza"; o.spot = "plaza-square";
+  Mind.apply(o, { thought: "Books!", pose: "stand", go_to: "library", spot: "library-bench", prop: "none", mood: 0.4, opinions: [], then: { activity: "reading on the bench", pose: "read", prop: "book" } }, 0);
+  Mind.settle(o, o.walk.end + 1);
+  assert.equal(o.spot, "library-bench");
+  assert.equal(o.pose, "read");
+  assert.equal(o.prop, "book");
+  assert.equal(o.activity, "reading on the bench");
+});
+
+test("she only sleeps in her bed", () => {
+  const m = awake(0);
+  m.place = "home"; m.spot = "home-bench";
+  Mind.apply(m, { thought: "Bed.", pose: "sleep", go_to: "stay", spot: "home-bench", prop: "none", mood: 0, opinions: [] }, 0);
+  assert.equal(m.spot, "home-bed");
+  assert.equal(m.asleep, true);
+  assert.equal(m.walk, null);
+  const n = awake(0);
+  n.place = "pier"; n.spot = "pier-end";
+  Mind.apply(n, { thought: "So tired.", pose: "sleep", go_to: "stay", spot: "pier-end", prop: "none", mood: 0, opinions: [] }, 0);
+  assert.equal(n.asleep, false, "no napping on the pier");
+  assert.equal(n.pose, "sit");
+});
+
+test("old saves are brought up to date", () => {
+  const old = { ...Mind.newMind(0), v: 1, place: "library", asleep: false, walk: { from: "home", to: "library", pts: [[0, 0]], start: 0, end: 1 } };
+  delete old.spot; delete old.prop;
+  const m = Mind.upgrade(old);
+  assert.equal(m.v, 2);
+  assert.equal(m.spot, "library-steps");
+  assert.equal(m.prop, "none");
+  assert.equal(m.walk, null);
+  m.spot = "pier-end";
+  assert.equal(Mind.upgrade(m).spot, "library-steps", "a spot that isn't at her place is fixed");
+  const p = Mind.position(m, 0);
+  assert.ok(Number.isFinite(p.x) && p.walking === false);
 });
 
 test("bad decisions are cleaned up, not trusted", () => {
@@ -55,7 +156,7 @@ test("visitors' things wait at the place until she's there", async () => {
   assert.equal(Mind.visit(m, { place: "glasshouse", action: "seed" }, 0).ok, false, "needs words");
   assert.equal(Mind.visit(m, { place: "glasshouse", action: "dig" }, 0).ok, false);
   assert.equal(Mind.notice(m).length, 0, "she's at home, she can't see it");
-  m.place = "glasshouse";
+  m.place = "glasshouse"; m.spot = "glass-plants";
   const seen = [];
   await Mind.step(m, { now: 1000, hour: 14, dtHours: 0 }, { think: async p => { seen.push(...p.events); return { thought: "A moonflower!", say: "", activity: "admiring the seed", pose: "tend", go_to: "stay", feeling: "delighted", mood: 0.8, remember: "", opinions: [{ thing: "moonflowers", feel: 0.9 }] }; } });
   assert.equal(seen.length, 1);
@@ -73,9 +174,10 @@ test("gifts and the bell reach her anywhere; a knock wakes her", async () => {
   const r = await Mind.step(m, { now: 3, hour: 2, dtHours: 0 });
   assert.equal(r.skipped, undefined);
   assert.equal(m.pending.length, 0);
+  assert.equal(m.walk?.toSpot, "home-step", "she goes to see who's at the door");
 
   const n = awake(0);
-  n.place = "pier";
+  n.place = "pier"; n.spot = "pier-end";
   Mind.visit(n, { offering: "a red marble" }, 0);
   Mind.visit(n, { place: "plaza", action: "bell" }, 0);
   assert.equal(Mind.notice(n).length, 2);
@@ -90,9 +192,10 @@ test("visitor text can't inject markup", () => {
 
 test("the offline brain gets her to bed and writes a journal", async () => {
   const m = awake(0);
-  m.place = "arcade"; m.energy = 0.1;
+  m.place = "arcade"; m.spot = "arcade-cabinet"; m.energy = 0.1;
   await Mind.step(m, { now: 0, hour: 23.5, dtHours: 0 });
   assert.equal(m.walk?.to, "home");
+  assert.equal(m.walk?.toSpot, "home-bed");
   Mind.settle(m, m.walk.end + 1);
   const r = await Mind.step(m, { now: m.walk?.end ?? 1e6, hour: 23.9, dtHours: 0 });
   assert.equal(m.asleep, true);
@@ -106,7 +209,7 @@ test("energy drains awake and comes back asleep", async () => {
   m.energy = 0.8;
   await Mind.step(m, { now: 0, hour: 10, dtHours: 5 }, { think: async () => ({ thought: "hm", say: "", activity: "sitting", pose: "sit", go_to: "stay", feeling: "ok", mood: 0, remember: "", opinions: [] }) });
   assert.ok(m.energy < 0.55);
-  m.asleep = true; m.place = "home";
+  m.asleep = true; m.place = "home"; m.spot = "home-bed"; m.walk = null;
   await Mind.step(m, { now: 1, hour: 3, dtHours: 4 });
   assert.ok(m.energy > 1.05 - 0.45);
 });

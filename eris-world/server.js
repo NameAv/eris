@@ -10,7 +10,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { newMind, step, visit, publicView, log } from "./public/mind.js";
+import { newMind, upgrade, step, visit, publicView, log } from "./public/mind.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -106,7 +106,7 @@ export function createWorld({
 function load(file, now, logger) {
   try {
     const m = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (m && m.v === 1) return m;
+    if (m && m.v >= 1) return upgrade(m);
   } catch (err) {
     if (err.code !== "ENOENT") logger.warn?.(`[eris] couldn't read ${file} (${err.message}); starting fresh`);
   }

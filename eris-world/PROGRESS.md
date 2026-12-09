@@ -41,13 +41,19 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
 ## The plan
 
 ### 1. She's really there
-- [ ] Ground with real height: a hill under the observatory, a dip for the lake. One
+- [x] Ground with real height: a hill under the observatory, a dip for the lake. One
       `groundHeight(x, z)` in world.js used by the town and by her walking. (Today she
       stands buried inside the observatory hill.)
-- [ ] Spots: each place has named spots (fountain edge, café table, pier end, telescope,
+      Done: terrain, roads that follow it, a pier deck with its own height; walks follow it.
+- [x] Spots: each place has named spots (fountain edge, café table, pier end, telescope,
       among the glasshouse plants...). Activities happen at spots; she walks door to spot.
       Claude picks a spot too.
-- [ ] Props in her hands: book, cup, watering can, lantern, stone, journal, gift.
+      Done: 30 spots; walks go round the fountain on a ring path (a test walks all 900
+      routes and checks she never goes through the fountain, the bell tower or a building).
+      The café moved east so its road doesn't overlap the pier road. Eris is life-size now
+      (she was 4 m tall) and the camera comes closer.
+- [x] Props in her hands: book, cup, watering can, lantern, stone, journal, gift.
+      Done. Seen in screenshots. Still to do in 5: her hair hides her face from above.
 
 ### 2. Her life goes on when nobody's watching
 - [ ] Catch-up: after a gap (server off, demo tab closed), simulate the missed time cheaply
@@ -113,3 +119,4 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
 ## Log
 
 - v0.1 (evening): town, mind, server, demo, preview published.
+- 1 done: ground, spots, props, life-size Eris, plaza ring path. 19 tests.

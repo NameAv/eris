@@ -49,14 +49,14 @@ let dm, demoHour, lastStep = 0, sample = null, claudeOn = false, claudeRestUntil
 
 function startDemo() {
   setMode("demo", "Demo");
-  try { const saved = JSON.parse(localStorage.getItem(DEMO_KEY)); if (saved?.mind?.v === 1) { dm = saved.mind; demoHour = saved.hour; } } catch {}
+  try { const saved = JSON.parse(localStorage.getItem(DEMO_KEY)); if (saved?.mind?.v >= 1) { dm = Mind.upgrade(saved.mind); demoHour = saved.hour; } } catch {}
   if (!dm) {
     dm = Mind.newMind(Date.now());
     Object.assign(dm, { asleep: false, pose: "stand", energy: 0.95, mood: 0.4, feeling: "curious", activity: "stepping out of the Red House", thought: "New town, new everything. Let's go and have opinions." });
     Mind.log(dm, Date.now(), "thought", dm.thought);
     demoHour = 8;
   }
-  dm.walk = null;                      // walks don't survive a reload
+  if (dm.walk) { dm.place = dm.walk.to; dm.spot = dm.walk.toSpot; dm.walk = null; }   // a walk that was under way has ended
   publishDemo();
   setInterval(demoTick, 1000);
   // a real Claude mind, if this page is allowed to ask Claude (claude.ai artifacts)
@@ -133,7 +133,8 @@ function placeBubble() {
 function render() {
   const v = view;
   $("feeling").textContent = v.asleep ? "Asleep" : v.feeling || "…";
-  $("doing").textContent = v.walk ? `Walking to ${PLACE[v.walk.to].name}` : `${capital(v.activity)} · ${PLACE[v.place].name}`;
+  const going = v.walk && v.walk.from !== v.walk.to;
+  $("doing").textContent = going ? `Walking to ${PLACE[v.walk.to].name}` : `${capital(v.activity)} · ${PLACE[v.walk ? v.walk.to : v.place].name}`;
   $("mood").firstElementChild.style.width = `${Math.round((v.mood + 1) * 50)}%`;
   $("energy").firstElementChild.style.width = `${Math.round(v.energy * 100)}%`;
 

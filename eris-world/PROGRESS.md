@@ -67,12 +67,19 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
       Done: the clock is anchored to a real time and saved; a background tab catches up too.
 
 ### 3. A town that changes
-- [ ] Daily discoveries, the same everywhere for a given date: a book on the returns shelf,
+- [x] Daily discoveries, the same everywhere for a given date: a book on the returns shelf,
       the jukebox song, the café special, a new bloom, the arcade's new game, a lake visitor,
       a sky event. Original names. She notices them and forms opinions.
-- [ ] Real moon phase; shooting stars on some nights.
-- [ ] Weather from the date and hour (clear, cloudy, rain, fog, wind, snow in winter):
+      Done: public/days.js (seeded by the town's day number). She sees them when she's there,
+      reacts (offline brain: a thought by how she feels, then stays with it a while), and
+      Claude's prompt lists what's new here and where she hasn't looked yet.
+- [x] Real moon phase; shooting stars on some nights.
+      Done: public/sky.js draws the moon in its phase (checked against real full and new
+      moons), crossing the sky later each day; shooting stars on clear nights.
+- [x] Weather from the date and hour (clear, cloudy, rain, fog, wind, snow in winter):
       she feels it and has opinions; the town shows it (rain, fog, snow, clouds).
+      Done: rain streaks, snow that settles and melts, pale fog, clouds on the horizon, grey
+      skies; weather-only activities (snowflakes, rain on the roof, fog over the lake).
 
 ### 4. Her things, her notes, her plans
 - [ ] Gifts become her things: liked ones go on her shelf at home, unloved ones get left
@@ -126,3 +133,4 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
 - v0.1 (evening): town, mind, server, demo, preview published.
 - 1 done: ground, spots, props, life-size Eris, plaza ring path. 19 tests.
 - 2 done: catch-up after time away (server and demo), nightly journals by town day. 24 tests.
+- 3 done: daily discoveries, weather, moon, shooting stars. 27 tests.

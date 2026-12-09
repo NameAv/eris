@@ -6,6 +6,7 @@ import path from "node:path";
 import * as Mind from "../public/mind.js";
 import { PLACES, PLACE, SPOT, SPOT_IDS, LAKE, HILL, PLAZA_RING, BELL_TOWER, HUB, route, along, routeLength, spotPose, groundHeight, defaultSpot, toWorld } from "../public/world.js";
 import { createWorld, createHttp } from "../server.js";
+import * as Days from "../public/days.js";
 
 const H = 3600e3;
 const quiet = { info() {}, warn() {}, error() {} };
@@ -298,6 +299,74 @@ test("a stable taste: the same thing feels the same to the same Eris", () => {
 test("the decision schema lists every place", () => {
   assert.deepEqual(Mind.DECISION_SCHEMA.properties.go_to.enum.slice(1), PLACES.map(p => p.id));
   assert.match(Mind.promptFor(Mind.perceive(awake(0), { hour: 9.5 })), /09:30, morning/);
+});
+
+test("the town changes every day, the same way for everyone", () => {
+  const day = 20796;
+  assert.deepEqual(Days.discoveries(day), Days.discoveries(day), "same day, same things");
+  const books = new Set(Array.from({ length: 20 }, (_, i) => Days.discoveries(day + i).find(d => d.place === "library").text));
+  assert.ok(books.size > 15, "a new book most days");
+  for (const d of Days.discoveries(day)) {
+    assert.ok(d.place === "sky" || PLACE[d.place], d.place);
+    assert.ok(d.thing && d.text && d.key.includes(":"));
+  }
+  const kinds = new Set();
+  for (let h = 0; h < 24 * 120; h += 3) {
+    const w = Days.weatherAt(day + Math.floor(h / 24), h % 24);
+    kinds.add(w.kind);
+    assert.ok(["clear", "cloudy", "rain", "snow", "fog", "wind"].includes(w.kind));
+    assert.ok(Number.isFinite(w.temp) && w.temp > -15 && w.temp < 35);
+  }
+  assert.ok(kinds.size >= 5, `the weather varies: ${[...kinds]}`);
+  assert.deepEqual(Days.weatherAt(day, 13.5), Days.weatherAt(day, 13.5));
+  // the moon: a known full moon (25 January 2024) and new moon (9 February 2024)
+  assert.match(Days.moonName(Days.moonPhase(19747, 18)), /full/);
+  assert.match(Days.moonName(Days.moonPhase(19762, 23)), /new/);
+  assert.equal(Days.dateText(20796), "Wednesday 9 December");
+});
+
+test("she goes and sees what's new, and makes up her mind about it", async () => {
+  const day = 20796;
+  const book = Days.discoveries(day).find(d => d.place === "library");
+  const m = awake(0);
+  Object.assign(m, { place: "library", spot: "library-steps", hoursHere: 0.2 });
+  const p = Mind.perceive(m, { hour: 11, day, dtHours: 0.05 });
+  assert.deepEqual(p.news.map(n => n.key), [book.key]);
+  assert.ok(!p.elsewhere.includes("The Quiet Stacks"));
+  assert.match(Mind.promptFor(p), /New here today:\n- a new book on the returns shelf/);
+  assert.match(Mind.promptFor(p), /Weather: .*°C/);
+  await Mind.step(m, { now: 1000, hour: 11, day, dtHours: 0.05 });
+  assert.equal(m.seen[book.key], day, "seen now");
+  assert.ok(Object.keys(m.likes).includes(book.thing.toLowerCase()), "and she has an opinion");
+  assert.match(m.activity, /^reading "/);
+  assert.equal(Mind.perceive(m, { hour: 11.2, day, dtHours: 0.05 }).news.length, 0, "she doesn't see it new twice");
+  // carrying on with it a while: the same activity, a fitting thought
+  let kept = 0;
+  for (let i = 0; i < 50; i++) {
+    const d = Mind.offlineDecide(m, Mind.perceive(m, { hour: 11.2, day, dtHours: 1 / 40 }));
+    if (d.activity === m.activity) kept++;
+  }
+  assert.ok(kept > 35, `she stays with the new book a while (${kept}/50)`);
+});
+
+test("weather she can feel, and activities that only happen in it", () => {
+  const m = awake(0);
+  Object.assign(m, { place: "plaza", spot: "plaza-bench", weatherSeen: "clear" });
+  // find a snowy hour
+  let day = 20796, hour = 0;
+  outer: for (let d = day; d < day + 400; d++) for (let h = 0; h < 24; h++) if (Days.weatherAt(d, h).kind === "snow") { day = d; hour = h; break outer; }
+  assert.equal(Days.weatherAt(day, hour).kind, "snow");
+  m.seen = Object.fromEntries(Days.discoveries(day).map(d => [d.key, day]));
+  const p = Mind.perceive(m, { hour, day, dtHours: 0.05 });
+  let reacted = 0;
+  for (let i = 0; i < 20; i++) if (Mind.offlineDecide(m, p).opinions.some(o => o.thing === "snow")) reacted++;
+  assert.ok(reacted > 10, "she notices the snow");
+  m.weatherSeen = "snow";
+  const acts = new Set();
+  for (let i = 0; i < 300; i++) acts.add(Mind.offlineDecide(m, { ...p, hoursHere: 0, activity: "x" }).activity);
+  assert.ok([...acts].some(a => /snow/.test(a)), `snow games: ${[...acts]}`);
+  const dry = Mind.perceive(m, { hour: 12, day: 20796, dtHours: 0.05 });
+  for (let i = 0; i < 300; i++) assert.ok(!/snow/.test(Mind.offlineDecide(m, { ...dry, weather: { ...dry.weather, kind: "clear" }, hoursHere: 0, activity: "x" }).activity));
 });
 
 test("the server saves her, answers visits and rate-limits them", async () => {

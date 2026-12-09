@@ -4,6 +4,9 @@
 import { createTown } from "./town.js";
 import * as Mind from "./mind.js";
 import { PLACES, PLACE, OFFERINGS, TOWN } from "./world.js";
+import { dayNumber, weatherAt } from "./days.js";
+
+const WEATHER_WORD = { clear: "Clear", cloudy: "Cloudy", rain: "Rain", snow: "Snow", fog: "Fog", wind: "Windy" };
 
 const $ = id => document.getElementById(id);
 const DEMO_KEY = "eris-world-demo-v1";
@@ -47,7 +50,7 @@ function setMode(m, label) {
 
 // --- demo: her mind runs in this tab ---
 // The town clock is anchored at a real moment (demoAt) and runs DEMO_SPEED times faster.
-let dm, demoHour = 8, demoDay = 0, demoAt = Date.now(), lastStep = 0, sample = null, claudeOn = false, claudeRestUntil = 0, busy = false;
+let dm, demoHour = 8, demoDay = dayNumber(), demoAt = Date.now(), lastStep = 0, sample = null, claudeOn = false, claudeRestUntil = 0, busy = false;
 
 function demoClock(t = Date.now()) {
   const h = demoHour + (t - demoAt) / TOWN_HOUR_MS;
@@ -58,7 +61,10 @@ async function startDemo() {
   setMode("demo", "Demo");
   try {
     const saved = JSON.parse(localStorage.getItem(DEMO_KEY));
-    if (saved?.mind?.v >= 1) { dm = Mind.upgrade(saved.mind); demoHour = saved.hour; demoDay = saved.day ?? 0; demoAt = saved.at ?? dm.lastSeen ?? Date.now(); }
+    if (saved?.mind?.v >= 1) {
+      dm = Mind.upgrade(saved.mind); demoHour = saved.hour; demoAt = saved.at ?? dm.lastSeen ?? Date.now();
+      demoDay = saved.day > 10000 ? saved.day : dayNumber();            // older saves counted days from 0
+    }
   } catch {}
   if (!dm) {
     dm = Mind.newMind(Date.now());
@@ -102,7 +108,7 @@ async function demoTick() {
 function publishDemo(save = true) {
   const now = Date.now();
   const c = demoClock(now);
-  receive({ ...Mind.publicView(dm, now), hour: c.hour, live: false });
+  receive({ ...Mind.publicView(dm, now), hour: c.hour, day: c.day, live: false });
   if (save) try { localStorage.setItem(DEMO_KEY, JSON.stringify({ mind: dm, hour: c.hour, day: c.day, at: now })); } catch {}
 }
 
@@ -131,10 +137,13 @@ function frame(ms) {
   requestAnimationFrame(frame);
   if (!view) return;
   const now = Date.now() + offset;
-  const hour = mode === "live" ? view.hour + (Date.now() - receivedAt) / 3600e3 : demoClock().hour;
-  town.frame(ms / 1000, { pos: Mind.position(view, now), hour, now });
+  let hour, day;
+  if (mode === "live") { const h = view.hour + (Date.now() - receivedAt) / 3600e3; hour = h % 24; day = view.day + Math.floor(h / 24); }
+  else ({ hour, day } = demoClock());
+  town.frame(ms / 1000, { pos: Mind.position(view, now), hour, day, now });
   placeBubble();
-  $("clock").textContent = `${TOWN} · ${fmtHour(hour)} · Day ${view.days + 1}`;
+  const w = Number.isFinite(day) ? weatherAt(day, hour) : null;
+  $("clock").textContent = `${TOWN} · ${fmtHour(hour)}${w ? ` · ${WEATHER_WORD[w.kind]} ${w.temp}°` : ""} · Day ${view.days + 1}`;
 }
 requestAnimationFrame(frame);
 

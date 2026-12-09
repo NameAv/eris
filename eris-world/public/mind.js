@@ -7,6 +7,7 @@
 // bed she reflects on her day and writes in her journal: that's how she slowly changes.
 
 import { PLACES, PLACE, SPOT, SPOT_IDS, OFFERINGS, WALK_SPEED, route, routeLength, along, spotPose, defaultSpot, partOfDay, TOWN } from "./world.js";
+import { discoveries, weatherAt, moonPhase, moonName, dateText } from "./days.js";
 
 export const POSES = ["stand", "sit", "sleep", "look_up", "dance", "read", "tend", "wave", "think"];
 export const PROPS = ["none", "book", "journal", "cup", "watering_can", "lantern", "stone", "gift"];
@@ -47,6 +48,8 @@ export function newMind(now) {
     hoursOnActivity: 0,
     found: [],                                // ids of visitors' things she's found: [id, t]
     today: { places: {} },                    // where her day went (hours), for her journal
+    seen: {},                                 // the town's new things she's seen: key -> day
+    weatherSeen: null,                        // the weather she last noticed
     nextId: 1,
   };
 }
@@ -69,6 +72,8 @@ export function upgrade(mind) {
     mind.v = 3;
   }
   if (!SPOT[mind.spot] || SPOT[mind.spot].place !== mind.place) mind.spot = defaultSpot(mind.place);
+  mind.seen ??= {};
+  mind.weatherSeen ??= null;
   return mind;
 }
 
@@ -148,8 +153,19 @@ export function perceive(mind, clock) {
   const strong = mind.memories.slice(0, -10).filter(m => Math.abs(m.mood) > 0.5).slice(-5);
   const ranked = Object.entries(mind.likes).sort((a, b) => b[1] - a[1]);
   const spot = SPOT[mind.spot] || SPOT[defaultSpot(mind.place)];
+  const day = Number.isFinite(clock.day) ? clock.day : null;
+  const night = clock.hour >= 20 || clock.hour < 5;
+  const outside = !mind.walk && !spot.indoor && !mind.asleep;
+  const today = day === null ? [] : discoveries(day).filter(d => !d.night || night);
+  const unseen = today.filter(d => !mind.seen?.[d.key]);
   return {
     hour: clock.hour,
+    day,
+    date: day === null ? "" : dateText(day),
+    weather: day === null ? null : weatherAt(day, clock.hour),
+    moon: day !== null && night ? moonName(moonPhase(day, clock.hour)) : "",
+    news: mind.walk ? [] : unseen.filter(d => d.place === mind.place || (d.place === "sky" && outside)),
+    elsewhere: [...new Set(unseen.filter(d => d.place !== mind.place && d.place !== "sky").map(d => PLACE[d.place].name))],
     time: `${String(Math.floor(clock.hour)).padStart(2, "0")}:${String(Math.floor((clock.hour % 1) * 60)).padStart(2, "0")}`,
     part: partOfDay(clock.hour),
     place: here.id,
@@ -229,7 +245,12 @@ Write the way you'd think: plain, specific, sometimes funny, never flowery.
 
 The town (you can walk to any of these; every road goes through Fountain Plaza). Each place \
 has spots where you can be; "(inside)" spots are indoors, out of sight:
-${PLACES.map(p => `- ${p.id}: ${p.name}. ${p.about}\n  Spots: ${p.spots.map(s => `${s.id} (${s.name})`).join(", ")}`).join("\n")}
+${PLACES.map(p => `- ${p.id}: ${p.name}. ${p.about.replace(/\bher\b/g, "your").replace(/\bHer\b/g, "Your")}\n  Spots: ${p.spots.map(s => `${s.id} (${s.name.replace(/\bher\b/g, "your")})`).join(", ")}`).join("\n")}
+
+The town changes a little every day: new books on the library's returns shelf, new songs on \
+the jukebox, the café's special, new blooms, new arcade games, visitors on the lake, and some \
+nights something in the sky. The weather changes too. Go and see what's new, and form honest \
+opinions about it: you won't like everything.
 
 Visitors you can't see sometimes do things in town: ring the bell, leave a drink, plant a seed, \
 hand you something. You only find out when you're there (or when it's loud, or handed to you). \
@@ -250,10 +271,11 @@ Look after yourself: when your energy is low or it's late at night, go home and 
 
 export function promptFor(p) {
   const lines = [
-    `Time: ${p.time}, ${p.part}.`,
-    p.walking ? `You're walking to ${p.walking}.` : `You're at ${p.spotName}, at ${p.placeName} (spot ${p.spot}). ${p.about}`,
+    `Time: ${p.time}, ${p.part}${p.date ? `, ${p.date}` : ""}.`,
+    ...(p.weather ? [`Weather: ${p.weather.text}, ${p.weather.temp}°C.${p.moon ? ` The moon: ${p.moon}.` : ""}`] : []),
+    p.walking ? `You're walking to ${p.walking}.` : `You're at ${yours(p.spotName)}, at ${p.placeName} (spot ${p.spot}). ${yours(p.about)}`,
     `In your hands: ${p.prop === "none" ? "nothing" : p.prop.replace("_", " ")}.`,
-    `Things here: ${p.things.join(", ")}.`,
+    `Things here: ${yours(p.things.join(", "))}.`,
     `Energy ${Math.round(p.energy * 100)}%. Mood ${p.mood.toFixed(2)} (${p.feeling}).`,
     `Doing: ${p.activity} (for ${duration(p.hoursOnActivity)}; at ${p.placeName} for ${duration(p.hoursHere)}). Last thought: "${p.thought}"`,
     `How you see yourself: ${p.self}`,
@@ -261,9 +283,11 @@ export function promptFor(p) {
   if (p.likes.length) lines.push(`You like: ${p.likes.map(([t, s]) => `${t} (${s.toFixed(1)})`).join(", ")}.`);
   if (p.dislikes.length) lines.push(`You dislike: ${p.dislikes.map(([t, s]) => `${t} (${s.toFixed(1)})`).join(", ")}.`);
   if (p.memories.length) lines.push(`Memories:\n${p.memories.map(m => `- ${m.text}`).join("\n")}`);
+  if (p.news?.length) lines.push(`New here today:\n${p.news.map(d => `- ${d.text}`).join("\n")}`);
+  if (p.elsewhere?.length) lines.push(`You haven't been to see today's new things at: ${p.elsewhere.join(", ")}.`);
   if (p.events.length) {
     lines.push(`Just now:\n${p.events.map(e => `- ${e.heard}${e.text ? `: "${e.text}"` : ""}`).join("\n")}`);
-  } else {
+  } else if (!p.news?.length) {
     lines.push("Nothing new has happened. It's just you and the town.");
   }
   lines.push("What's your next moment?");
@@ -399,6 +423,7 @@ export function log(mind, now, kind, text) {
 }
 
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+const yours = s => s.replace(/\bher\b/g, "your").replace(/\bHer\b/g, "Your");
 const mine = s => s.replace(/\byour\b/g, "my").replace(/\byou\b/g, "me");
 
 // ---------- one tick ----------
@@ -436,6 +461,11 @@ export async function step(mind, clock, { think, reflect, quiet = false } = {}) 
     d = offlineDecide(mind, p);
   }
   apply(mind, d, now, { quiet });
+  if (p.day !== null) {
+    for (const n of p.news) mind.seen[n.key] = p.day;
+    for (const [k, v] of Object.entries(mind.seen)) if (v < p.day - 8) delete mind.seen[k];
+    if (p.weather && !SPOT[mind.spot]?.indoor) mind.weatherSeen = p.weather.kind;
+  }
 
   // one journal entry a night: the town night runs from noon to noon
   const night = Number.isFinite(clock.day) ? (clock.hour >= 12 ? clock.day : clock.day - 1) : null;
@@ -537,6 +567,8 @@ const DOING = {
     { a: "having tea on the bench", spot: "home-bench", pose: "sit", prop: "cup", t: ["The kettle sounds like it's trying to tell me something.", "Tea outside tastes better. That's just science.", "I made too much tea. I'll drink it anyway, out of principle."] },
     { a: "writing at her desk", spot: "home-desk", pose: "read", prop: "journal", t: ["I should write down the good parts before I forget them.", "Dear journal: the town is still weird. Good weird.", "I've drawn a map of the town. It's mostly arrows and opinions."] },
     { a: "watering her window box", spot: "home-flowers", pose: "tend", prop: "watering_can", t: ["Grow, little ones. Do it for me.", "One of these flowers is clearly my favourite. I'm not saying which.", "If I talk to them nicely, maybe they'll bloom faster."] },
+    { a: "listening to the rain on the roof", spot: "home-desk", pose: "sit", prop: "cup", weather: "rain", t: ["The rain is doing a drum solo on my roof. It's not bad.", "Rain outside, tea inside. The correct arrangement.", "I could go out in this. I could also not."] },
+    { a: "catching snowflakes on the doorstep", spot: "home-step", pose: "look_up", prop: "none", weather: "snow", t: ["Each snowflake is different and every single one of them is landing on my nose.", "The town's gone quiet under the snow. I like it like this.", "I caught one on my tongue. It tasted like cold."] },
     { a: "sitting on her doorstep", spot: "home-step", pose: "sit", prop: "none", t: ["My doorstep has the best view of absolutely nothing. I love it.", "A leaf just landed on my shoe. We're friends now.", "Nobody's out. The trees are doing great, though."] },
   ],
   plaza: [
@@ -544,12 +576,15 @@ const DOING = {
     { a: "counting pigeons", spot: "plaza-square", pose: "think", prop: "none", t: ["Fourteen pigeons. One of them is definitely the leader.", "The pigeons are planning something. I want in.", "I named a pigeon Gerald. Gerald ignored me."] },
     { a: "eyeing the town bell", spot: "plaza-bell", pose: "look_up", prop: "none", t: ["Nobody would know if I rang it. Everybody would know.", "That bell has seen things.", "One day I'll ring it at exactly midnight. One day."] },
     { a: "reading on a bench", spot: "plaza-bench", pose: "read", prop: "book", t: ["Reading in the open air makes the words feel bigger.", "This chapter is suspicious. I'm suspicious of it.", "A pigeon is reading over my shoulder. Rude."] },
+    { a: "making footprints in the snow", spot: "plaza-square", pose: "dance", prop: "none", weather: "snow", t: ["I'm writing my name in footprints. It's going to be enormous.", "Nobody else has walked here yet. The whole square is mine.", "The fountain's wearing a little hat of snow."] },
+    { a: "listening to the fog", spot: "plaza-fountain", pose: "sit", prop: "none", weather: "fog", t: ["The fog's eaten the bell tower. I can hear it, I just can't see it.", "Everything's softer in fog. Even me.", "Somewhere out there is the rest of the town. Probably."] },
     { a: "dancing to nothing in the square", spot: "plaza-square", pose: "dance", prop: "none", t: ["There's no music. I'm the music.", "If anyone asks, I was stretching.", "The square is empty, which means it's a stage."] },
   ],
   cafe: [
     { a: "reading the chalkboard menu", spot: "cafe-menu", pose: "think", prop: "none", t: ["Whoever writes this menu has very confident handwriting.", "'Mystery tart'. Bold. I respect it.", "The menu changed. I need to know why."] },
     { a: "sipping cocoa on the terrace", spot: "cafe-table", pose: "sit", prop: "cup", t: ["Cocoa is just hot chocolate with better manners.", "This table wobbles. It's part of its charm.", "I'm going to sit here until the cocoa runs out, and then a bit longer."] },
     { a: "dancing a little to the jukebox", spot: "cafe-terrace", pose: "dance", prop: "none", t: ["This song is better if nobody's watching.", "The jukebox and I have a deal: it plays, I dance.", "My feet chose this song. I just went along with it."] },
+    { a: "watching the rain from the window seat", spot: "cafe-window", pose: "sit", prop: "cup", weather: "rain", t: ["Rain on the café window is the best show in town.", "Two raindrops are racing down the glass. I've picked a winner.", "Everybody out there is wet and I'm in here with cocoa. Sorry, everybody."] },
     { a: "curled up in the window seat", spot: "cafe-window", pose: "sit", prop: "cup", t: ["The window seat is mine. It doesn't know it yet.", "Everything looks cosier through a window.", "If I sit very still, I might become part of the café."] },
   ],
   library: [
@@ -566,11 +601,13 @@ const DOING = {
   observatory: [
     { a: "looking through the brass telescope", spot: "obs-telescope", pose: "look_up", prop: "none", night: true, t: ["There's a star up there that's clearly showing off.", "The moon looks closer tonight. Or I'm taller.", "If anyone's looking back, hi."] },
     { a: "studying the star chart", spot: "obs-chart", pose: "think", prop: "none", t: ["Somebody named all of these. I'd have named them better.", "That one's called the Teapot. Whoever named it was hungry.", "I'm going to find a star with no name and give it a cheeky one."] },
+    { a: "leaning into the wind on the hilltop", spot: "obs-edge", pose: "stand", prop: "none", weather: "wind", t: ["If I lean any further the wind will have to hold me up. It's doing it.", "My hair has gone completely feral.", "The wind up here has opinions and it's sharing all of them."] },
     { a: "watching the town from the hill", spot: "obs-edge", pose: "sit", prop: "none", t: ["From up here, the whole town fits in one look.", "The town looks like a toy. A toy I live in.", "I can see my house. Hi, house."] },
   ],
   pier: [
     { a: "dangling her feet off the end of the pier", spot: "pier-end", pose: "sit", prop: "none", t: ["The lake keeps all its thoughts underneath. Fair enough.", "The water's cold. My toes have filed a complaint.", "A fish just looked at me like it knew something."] },
     { a: "lighting the lanterns", spot: "pier-lanterns", pose: "tend", prop: "lantern", evening: true, t: ["One more lantern and the pier looks like it's smiling.", "Every lantern I light, the dark takes one step back.", "The lanterns don't need me. I light them anyway."] },
+    { a: "watching the fog roll over the lake", spot: "pier-end", pose: "sit", prop: "none", weather: "fog", t: ["The lake has disappeared. I'm sitting on the edge of nothing.", "The fog keeps coming closer and then thinking better of it.", "If a fish jumps in the fog, does it make a splash? Yes. I heard it."] },
     { a: "skimming stones", spot: "pier-shore", pose: "wave", prop: "stone", t: ["Four skips. The lake is impressed. I can tell.", "That one sank immediately. It wasn't ready.", "I'm one perfect stone away from greatness."] },
   ],
   arcade: [
@@ -581,13 +618,33 @@ const DOING = {
   ],
 };
 
+// how she meets each kind of new thing: what she does, and what she might think
+const NEWS = {
+  book: { a: s => `reading ${s}`, spot: "library-bench", pose: "read", prop: "book", love: ["Three pages in and I'm attached.", "Whoever returned this has excellent taste.", "I'm keeping this one out as long as they'll let me."], hm: ["I'll give it a chapter and see.", "Odd title. Good odd, maybe.", "It smells like someone else's holiday."], meh: ["I read the first line four times. Not a good sign.", "Someone loved this book. Someone isn't me.", "Back on the shelf with you."] },
+  song: { a: s => `listening to ${s}`, spot: "cafe-terrace", pose: "dance", prop: "none", love: ["My feet knew this song before I did.", "Put it on again. And again.", "This is my song now. Nobody else is allowed it."], hm: ["It's growing on me. Slowly. Like a moss.", "Catchy. Possibly too catchy.", "I can't decide if this is happy or sad."], meh: ["This song goes on for about a week.", "I've heard better from the kettle.", "I'm going to pretend the jukebox is broken."] },
+  special: { a: s => `trying the ${s}`, spot: "cafe-table", pose: "sit", prop: "cup", love: ["This should be on the menu forever.", "I would fight a pigeon for the last one.", "Perfect. I'm writing to the café about it."], hm: ["Interesting. I'll need a second one to be sure.", "Brave flavours. I respect it.", "Not sure. Not unsure either."], meh: ["Who approved this.", "I'll stick to cocoa, thanks.", "I ate it all, but out of politeness."] },
+  bloom: { a: s => `admiring ${s}`, spot: "glass-plants", pose: "tend", prop: "none", love: ["It opened just for me. I'm choosing to believe that.", "This is the best thing in the glasshouse today.", "I'm going to visit it every day until it fades."], hm: ["Pretty. A bit show-offy.", "It smells like a secret.", "I'm keeping an eye on this one."], meh: ["It looks like it knows something rude about me.", "Not my kind of flower. Too pleased with itself.", "The moth isn't impressed either."] },
+  game: { a: s => `playing ${s}`, spot: "arcade-cabinet", pose: "stand", prop: "none", love: ["I'm going to be the best at this. Watch.", "One more go. Just one. Seven more.", "This game gets me."], hm: ["I don't understand the rules, and I like it.", "It beeps a lot. I'll allow it.", "Promising. Difficult. Rude."], meh: ["This game cheats. I can't prove it.", "I lost in four seconds and I'd like a word.", "I'll go back to the claw machine, thanks."] },
+  visitor: { a: s => `watching ${s.replace(/,.*$/, "")}`, spot: "pier-end", pose: "sit", prop: "none", love: ["I'm going to sit here very quietly and be its friend.", "This is the best thing on the lake all week.", "I could watch this all day. I might."], hm: ["We're keeping an eye on each other.", "Interesting company today.", "It hasn't noticed me. Or it's pretending."], meh: ["It gave me a look. I gave it one back.", "The lake had better visitors yesterday.", "We're not friends."] },
+  sky: { a: s => `watching ${s} in the sky`, pose: "look_up", prop: "none", love: ["I'm going to stay up for this.", "The sky's showing off tonight and I'm here for it.", "If I wish on this, does it count double?"], hm: ["The sky's up to something.", "I'll keep watching, in case it does something.", "Hm. The sky's busy tonight."], meh: ["Very nice, sky. I'm cold.", "I've seen better skies. Not many, but some.", "It's a bit much, honestly."] },
+};
+const WEATHER_THING = { clear: "clear skies", cloudy: "grey skies", rain: "rain", snow: "snow", fog: "fog", wind: "wind" };
+const WEATHER_LINES = {
+  clear: [["The sky's cleared up. Everything looks freshly washed.", "Clear skies. The town looks like it's been polished."], ["The clouds have gone somewhere else.", "Clear again."], ["Clear skies. It'll be cold tonight.", "Too bright. I'm squinting at everything."]],
+  cloudy: [["Grey skies. Cosy weather.", "I like the sky like this, all soft at the edges."], ["The clouds have rolled in.", "Grey day. Fine."], ["Grey again. The sky's sulking.", "Everything looks like it's waiting for something."]],
+  rain: [["Rain! Everything smells amazing.", "I love the rain. Puddles are just small lakes."], ["It's raining. I'll be damp but dignified.", "Rain. The town's gone shiny."], ["Rain. My socks are already wet. How.", "Rain again. I'm going to have words with the sky."]],
+  snow: [["SNOW. Everybody stop what you're doing.", "It's snowing! The whole town's gone quiet and soft."], ["Snow. Pretty, and very cold.", "It's snowing. My footprints are following me."], ["Snow. Cold, wet and everywhere.", "Snow. I can't feel my nose."]],
+  fog: [["Fog! The town's gone mysterious.", "I love fog. Anything could be out there."], ["Fog's come in. I can't see the lake.", "Foggy. The lamps look like ghosts."], ["Fog. I keep walking into nothing.", "I don't like not seeing where I'm going."]],
+  wind: [["The wind's up. My coat's doing its best cape impression.", "Wind! The trees are dancing."], ["Windy. Everything's rattling.", "The wind keeps trying to take my hair somewhere."], ["The wind is being personally rude to me.", "Too windy. I'm going to blow away."]],
+};
+const OPEN_AIR = new Set(["pier", "observatory", "plaza"]);
 const FAVOURITE_HOURS = { home: [6, 9], cafe: [8, 12], library: [11, 16], glasshouse: [13, 18], arcade: [16, 21], pier: [18, 22], observatory: [20, 25], plaza: [12, 15] };
 
 /** What she could do at a place at this hour (stargazing waits for dark, and so on). */
-function choices(place, hour) {
+function choices(place, hour, weather) {
   const dark = hour >= 20 || hour < 6, evening = hour >= 17 || hour < 6;
-  const all = DOING[place];
-  const ok = all.filter(d => (!d.night || dark) && (!d.evening || evening));
+  const all = DOING[place].filter(d => !d.weather);
+  const ok = DOING[place].filter(d => (!d.night || dark) && (!d.evening || evening) && (!d.weather || d.weather === weather));
   return ok.length ? ok : all;
 }
 
@@ -623,6 +680,30 @@ export function offlineDecide(mind, p, r = Math.random) {
     if (p.place !== "home") return decision({ thought: pick(["I'm running on fumes. Home.", "My bed is calling and I'm picking up."], r()), activity: "heading home to sleep", pose: "stand", go_to: "home", spot: "home-bed", feeling: "sleepy", mood: p.mood });
     return decision({ thought: pick(["Good night, town. Behave.", "Today counts. Sleep now."], r()), activity: "asleep under the round window", pose: "sleep", spot: "home-bed", feeling: "sleepy", mood: p.mood + 0.05 });
   }
+  // something new here today: go and have a look, and make up her mind about it
+  if (p.news?.length) {
+    const n = p.news[0];
+    const feel = taste(mind, n.thing);
+    const how = NEWS[n.key.split(":")[0]];
+    const warm = feel > 0.25, cold = feel < -0.25;
+    const thought = `${capital(n.text)}. ${pick(warm ? how.love : cold ? how.meh : how.hm, r())}`;
+    return decision({
+      thought, activity: how.a(n.short), pose: how.pose, spot: how.spot ?? p.spot, prop: how.prop,
+      feeling: warm ? "delighted" : cold ? "unimpressed" : "curious", mood: p.mood + feel * 0.25,
+      opinions: [{ thing: n.thing.toLowerCase(), feel }],
+      remember: Math.abs(feel) > 0.5 ? `${capital(n.text)}. I ${feel > 0 ? "loved" : "didn't like"} it.` : "",
+    });
+  }
+  // the weather's changed, and she has feelings about it
+  if (p.weather && p.weather.kind !== mind.weatherSeen && !SPOT[p.spot]?.indoor && r() < 0.8) {
+    const w = p.weather, thing = WEATHER_THING[w.kind], feel = taste(mind, thing);
+    const lines = WEATHER_LINES[w.kind][feel > 0.25 ? 0 : feel < -0.25 ? 2 : 1];
+    return decision({
+      thought: pick(lines, r()), activity: p.activity, pose: w.kind === "snow" || w.kind === "rain" ? "look_up" : "stand", spot: p.spot, prop: p.prop,
+      feeling: feel > 0.25 ? "delighted" : feel < -0.25 ? "grumpy" : "thoughtful", mood: p.mood + feel * 0.15,
+      opinions: [{ thing, feel }],
+    });
+  }
   // after a while she gets restless: the longer she's been somewhere (in town hours), the
   // likelier she is to move on. Worked out per hour, so it doesn't matter how often she thinks.
   const dt = clamp(p.dt || 0.1, 0.01, 1);
@@ -634,11 +715,14 @@ export function offlineDecide(mind, p, r = Math.random) {
       const h = p.hour < 6 ? p.hour + 24 : p.hour;
       const timely = (h >= a && h < b) ? 2 : 0.6;
       const liked = 1 + (mind.likes[pl.name.toLowerCase()] ?? taste(mind, pl.name) * 0.5);
-      return [pl, Math.max(0.05, timely * liked)];
+      const news = p.elsewhere?.includes(pl.name) ? 1.8 : 1;
+      const wet = p.weather && (p.weather.kind === "rain" || p.weather.kind === "snow") && OPEN_AIR.has(pl.id)
+        ? (taste(mind, p.weather.kind) > 0.3 ? 1.3 : 0.4) : 1;
+      return [pl, Math.max(0.05, timely * liked * news * wet)];
     });
     let total = options.reduce((s, [, w]) => s + w, 0), x = r() * total;
     const [dest] = options.find(([, w]) => (x -= w) <= 0) || options[0];
-    const plan = pick(choices(dest.id, p.hour), r());
+    const plan = pick(choices(dest.id, p.hour, p.weather?.kind), r());
     return decision({
       thought: pick([`I feel like ${dest.name}.`, `${dest.name}. Why not.`, `My feet have decided: ${dest.name}.`, `I could go for ${plan.a} right now.`], r()),
       activity: `walking to ${dest.name}`, pose: plan.pose, go_to: dest.id, spot: plan.spot, prop: "none", feeling: "restless", mood: p.mood + 0.05,
@@ -646,13 +730,13 @@ export function offlineDecide(mind, p, r = Math.random) {
     });
   }
   // keep going with what she's doing, until she's had enough of it
-  const current = DOING[p.place].find(d => d.a === p.activity);
+  const current = DOING[p.place].find(d => d.a === p.activity) || newsActivity(mind, p);
   if (current && r() >= chance(0.6 + 1.6 * smoothstep(p.hoursOnActivity / 1.2))) {
     const t = current.t.filter(x => x !== p.thought);
     return decision({ thought: pick(t, r()), activity: current.a, pose: current.pose, spot: current.spot, prop: current.prop, feeling: p.feeling, mood: p.mood * 0.95 + taste(mind, current.a) * 0.08 });
   }
   // otherwise: something here
-  const here = choices(p.place, p.hour), fresh = here.filter(d => d.a !== p.activity);
+  const here = choices(p.place, p.hour, p.weather?.kind), fresh = here.filter(d => d.a !== p.activity);
   const pickd = pick(fresh.length ? fresh : here, r());
   const placeFeel = taste(mind, p.placeName);
   const doFeel = taste(mind, pickd.a);
@@ -663,6 +747,19 @@ export function offlineDecide(mind, p, r = Math.random) {
     mood: p.mood * 0.9 + doFeel * 0.2, opinions: r() < 0.4 ? [{ thing: pickd.a, feel: doFeel }, { thing: p.placeName.toLowerCase(), feel: placeFeel }] : [],
     remember: Math.abs(doFeel) > 0.75 ? `${doFeel > 0 ? "I really enjoy" : "I don't enjoy"} ${pickd.a}.` : "",
   });
+}
+
+/** If she's busy with one of today's new things here (reading the new book...), that activity,
+ *  with thoughts that fit how she feels about it. */
+function newsActivity(mind, p) {
+  if (p.day === null || p.day === undefined) return null;
+  for (const n of discoveries(p.day)) {
+    const how = NEWS[n.key.split(":")[0]];
+    if (n.place !== p.place || how.a(n.short) !== p.activity) continue;
+    const feel = taste(mind, n.thing);
+    return { a: p.activity, spot: how.spot ?? p.spot, pose: how.pose, prop: how.prop, t: feel > 0.25 ? how.love : feel < -0.25 ? how.meh : how.hm };
+  }
+  return null;
 }
 
 function decision(d) {

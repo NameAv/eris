@@ -52,7 +52,7 @@ export function createWorld({
   });
   const think = guarded(brain?.think), reflect = guarded(brain?.reflect);
 
-  const view = () => { const now = clock(); return { ...publicView(mind, now), hour: hourOf(now), live: true }; };
+  const view = () => { const now = clock(); return { ...publicView(mind, now), hour: hourOf(now), day: dayOf(now), live: true }; };
 
   function changed() {
     save(file, mind, logger);

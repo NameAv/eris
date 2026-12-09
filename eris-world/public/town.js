@@ -8,6 +8,8 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { createSky } from "./sky.js";
+import { weatherAt, meteorRate } from "./days.js";
 import { PLACES, PLACE, SPOT, HUB, LAKE, PLAZA_RING, PLAZA_EDGE, BELL_TOWER, groundHeight, placeBase, placeAngle, road } from "./world.js";
 
 const RED = 0xff2236, GLOW = 0xff5b68, GOLD = 0xffb04a, SKIN = 0xffe4e1;
@@ -339,7 +341,8 @@ export function createTown(canvas, { onPick } = {}) {
   }
   groundG.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   groundG.computeVertexNormals();
-  scene.add(new THREE.Mesh(groundG, mat(0xffffff, { vertexColors: true })));
+  const groundM = mat(0xffffff, { vertexColors: true });
+  scene.add(new THREE.Mesh(groundG, groundM));
   const lake = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 6, 48).rotateX(-Math.PI / 2), M.water);
   lake.position.set(LAKE.x, LAKE.water, LAKE.z); scene.add(lake);
 
@@ -389,7 +392,8 @@ export function createTown(canvas, { onPick } = {}) {
     if (clear(x, z)) trees.push([x, z, 2.5 + r() * 4.5, 0.8 + r() * 1.3, r() * 6]);
   }
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.25, 1, 5), mat(0x3a1e14), trees.length);
-  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), mat(0x3d1a26), trees.length);
+  const crownM = mat(0x3d1a26);
+  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), crownM, trees.length);
   const q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   trees.forEach(([x, z, h, w, rot], i) => {
     const y = groundHeight(x, z);
@@ -408,6 +412,8 @@ export function createTown(canvas, { onPick } = {}) {
   starG.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   const starM = new THREE.PointsMaterial({ color: 0xffe4e1, size: 1.6, sizeAttenuation: false, transparent: true, fog: false });
   scene.add(new THREE.Points(starG, starM));
+  const skyFx = createSky(scene);
+  const grey = new THREE.Color();
 
   // ---- the places ----
   const places = {}, hits = [];
@@ -463,15 +469,27 @@ export function createTown(canvas, { onPick } = {}) {
     return h >= 17 ? (h - 17) / 4 : 1 - (h - 5) / 3;
   }
 
-  function frame(t, { pos, hour }) {
+  let lastT = 0, wKey = "", w = weatherAt(0, 12);
+  function frame(t, { pos, hour, day }) {
+    const dt = Math.min(0.25, Math.max(0, t - lastT)); lastT = t;
     const n = nightness(hour);
+    if (Number.isFinite(day) && `${day}:${hour.toFixed(2)}` !== wKey) { wKey = `${day}:${hour.toFixed(2)}`; w = weatherAt(day, hour); }
+    const wet = w.kind === "rain" || w.kind === "snow" ? w.strength : 0;
+    const murk = Math.min(1, w.cloud * 0.7 + wet * 0.3 + w.fog * 0.6);       // how grey the sky is
     sky.setRGB(0.78 - 0.72 * n, 0.40 - 0.38 * n, 0.40 - 0.35 * n);
+    sky.lerp(grey.setRGB(0.5 - 0.44 * n, 0.42 - 0.38 * n, 0.45 - 0.39 * n), murk * 0.75);
+    const thick = Math.max(w.fog, wet * 0.45);
+    sky.lerp(grey.setRGB(0.62 - 0.46 * n, 0.55 - 0.42 * n, 0.58 - 0.42 * n), w.fog * 0.7);   // fog is a pale haze, even at night
     scene.fog.color.copy(sky);
+    scene.fog.near = 110 - 100 * thick; scene.fog.far = 420 - 340 * thick;
     hemi.color.lerpColors(dayHemi, nightHemi, n);
-    hemi.intensity = 1.5 - 0.85 * n;
-    sun.intensity = 2.0 * (1 - n);
-    moon.intensity = 0.9 * n;
-    starM.opacity = Math.max(0, n * 1.1 - 0.1);
+    hemi.intensity = (1.5 - 0.85 * n) * (1 - 0.15 * murk);
+    sun.intensity = 2.0 * (1 - n) * (1 - 0.6 * murk);
+    moon.intensity = 0.9 * n * (1 - 0.6 * murk);
+    starM.opacity = Math.max(0, n * 1.1 - 0.1) * (1 - Math.min(1, w.cloud * 1.1)) * (1 - thick);
+    const cover = skyFx.update(t, dt, { n, w, day: Number.isFinite(day) ? day : 0, hour, target: controls.target, meteorRate: Number.isFinite(day) ? meteorRate(day) : 0.12 });
+    groundM.emissive.setRGB(0.15, 0.13, 0.15).multiplyScalar(cover * (1 - 0.5 * n));
+    crownM.emissive.setRGB(0.12, 0.1, 0.12).multiplyScalar(cover * (1 - 0.5 * n));
     const winBright = 0.5 + 1.3 * n;
     M.window.color.setRGB(1, 0.69, 0.29).multiplyScalar(winBright);
     M.bulb.color.setRGB(1, 0.69, 0.29).multiplyScalar(0.4 + 1.6 * n);

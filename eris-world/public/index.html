@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eris World</title>
-<meta name="claude:search" content="Eris World: a small 3D neon town where an AI character called Eris lives on her own, walking between a café, library, glasshouse, observatory, pier and arcade. You watch her thoughts, feelings, likes and journal, and you can visit: ring the bell, leave her a drink or a note, plant a seed, or give her a gift. A living-character sim, like a digital pet or a tiny life simulation, in dark red neon.">
+<meta name="claude:search" content="Eris World: a small 3D neon town where an AI character called Eris lives on her own, walking between a café, library, glasshouse, observatory, pier and arcade. You watch her thoughts, feelings, plans, likes and journal, and you can visit: ring the bell, leave her a drink or a note, plant a seed, or give her a gift. She keeps the presents she loves on her windowsill, leaves the others out for someone else, and pins notes on the town's noticeboards. A living-character sim, like a digital pet or a tiny life simulation, in dark red neon.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Saira:wght@400;500&display=swap" rel="stylesheet">
@@ -51,6 +51,19 @@ h1{font:700 32px/1.05 "Saira Condensed","Arial Narrow",sans-serif;margin:0;color
 #list .visit{color:var(--glow)}
 #list .move,#list .journal{color:var(--muted)}
 #list .found{color:var(--gold)}
+#list .thing{color:var(--glow)}
+#list .note{color:var(--ink);font-style:italic;border-left:2px solid var(--gold);padding-left:8px}
+#list .plan{color:var(--muted)}#list .plan.tick{color:var(--ok)}
+.todo{display:flex;gap:10px;align-items:baseline;margin:8px 0}
+.todo i{flex:none;width:14px;height:14px;border:1px solid var(--glow);border-radius:2px;transform:translateY(2px)}
+.todo.done i{background:var(--red);border-color:var(--red);box-shadow:0 0 8px var(--red)}
+.todo.done span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+.todo small{color:var(--muted);font-size:13px;margin-left:6px}
+.chip.mine{border-color:var(--gold)}
+.pinned{background:#f3e6d8;color:#2a0b12;padding:10px 12px;border-radius:2px;font-style:italic;margin:10px 0 4px;transform:rotate(-.5deg);box-shadow:0 0 18px rgba(255,176,74,.25)}
+.pinned b{display:block;font:700 13px "Saira Condensed",sans-serif;font-style:normal;color:#8a1a26;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}
+.leftthing{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:10px 0 4px;padding:8px 10px;border:1px dashed var(--gold);border-radius:3px;font-size:15px}
+.leftthing .btn{min-height:40px;flex:none}
 #list .away{color:var(--ink);border-left:2px solid var(--red);padding-left:8px;font-style:italic}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chip{padding:3px 10px;border:1px solid var(--line);border-radius:3px;background:var(--card2);font-size:14px}
@@ -112,6 +125,7 @@ h1{font:700 32px/1.05 "Saira Condensed","Arial Narrow",sans-serif;margin:0;color
   </div>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-feed" aria-selected="true">Thoughts</button>
+    <button role="tab" id="tab-today" aria-selected="false">Today</button>
     <button role="tab" id="tab-likes" aria-selected="false">Likes</button>
     <button role="tab" id="tab-journal" aria-selected="false">Journal</button>
   </div>
@@ -129,6 +143,7 @@ h1{font:700 32px/1.05 "Saira Condensed","Arial Narrow",sans-serif;margin:0;color
   <p id="about">She can't see you. She'll only find what you leave when she's there.</p>
   <h3>Where</h3>
   <div class="places" id="places"></div>
+  <div id="here"></div>
   <div class="acts" id="acts"></div>
   <form class="field" id="textForm" hidden><input id="text" maxlength="120" autocomplete="off"><button class="btn main" type="submit">Leave it</button></form>
   <h3>Or hand her something</h3>

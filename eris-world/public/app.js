@@ -17,6 +17,7 @@ let view = null, receivedAt = 0, offset = 0, mode = "connecting";
 let tab = "feed", picked = "plaza", act = null;
 
 const town = createTown($("town"), { onPick: id => { openVisit(id); town.focus(id); syncFollow(); } });
+if (/[?&]debug\b/.test(location.search)) window.erisTown = town;
 
 // ---------- live or demo ----------
 
@@ -180,16 +181,19 @@ function render() {
   list.replaceChildren();
   if (tab === "feed") {
     for (const f of [...v.feed].reverse()) {
-      const p = el("p", f.kind);
+      const p = el("p", f.kind === "plan" && f.text.startsWith("Ticked off") ? "plan tick" : f.kind);
       if (mode === "live") p.append(el("span", "t", clockOf(f.t)));
       p.append(f.text);
       list.append(p);
     }
+  } else if (tab === "today") {
+    renderToday(list, v);
   } else if (tab === "likes") {
     list.append(el("p", "self", v.self));
     if (!v.likes.length && !v.dislikes.length) list.append(el("p", "empty", "She hasn't made up her mind about anything yet. Give her something."));
     if (v.likes.length) { list.append(el("p", "t", "Likes")); list.append(chips(v.likes, "like")); }
     if (v.dislikes.length) { list.append(el("p", "t", "Not keen on")); list.append(chips(v.dislikes, "dis")); }
+    renderThings(list, v);
   } else {
     if (!v.journal.length) list.append(el("p", "empty", "Her journal's still empty. She writes in it when she goes to bed."));
     for (const j of [...v.journal].reverse()) {
@@ -198,7 +202,34 @@ function render() {
     }
   }
   renderWaiting();
+  if ($("visit").classList.contains("open")) renderHere(false);
 }
+
+// what she wants to do today, ticked off as she goes
+function renderToday(list, v) {
+  const items = v.plans?.day === view.day ? v.plans.items : [];
+  list.append(el("p", "t", "Today she wants to…"));
+  if (!items.length) list.append(el("p", "empty", v.asleep ? "She'll make her plans when she wakes up." : "She hasn't made any plans yet today."));
+  for (const i of items) {
+    const row = el("div", `todo${i.done ? " done" : ""}`);
+    row.append(el("i"), el("span", "", capital(i.text)));
+    if (i.place && !i.done) row.lastChild.append(el("small", "", PLACE[i.place].name));
+    list.append(row);
+  }
+  if (items.length && items.every(i => i.done)) list.append(el("p", "empty", "All done. She's very pleased with herself."));
+}
+
+// her things: what's on her windowsill, what she's carrying, what she's left for someone
+function renderThings(list, v) {
+  const things = v.things || [], at = k => things.filter(t => t.at === k);
+  const sill = at("sill"), drawer = at("drawer"), carrying = [...at("hands"), ...at("spare")], left = at("left");
+  if (!things.length) return;
+  if (sill.length) { list.append(el("p", "t", "On her windowsill")); list.append(chips(sill.map(t => [t.name]), "mine")); }
+  if (drawer.length) list.append(el("p", "empty", `And ${drawer.length} more in her drawer.`));
+  if (carrying.length) list.append(el("p", "", `Carrying ${listOf(carrying.map(t => t.name))}.`));
+  for (const t of left) list.append(el("p", "empty", `She left ${t.name} at ${PLACE[t.place].name} for someone who'll love it more.`));
+}
+const listOf = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
 
 function chips(items, cls) {
   const d = el("div", "chips");
@@ -219,10 +250,11 @@ function el(tag, cls, text) {
 }
 const capital = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
 
-for (const t of ["feed", "likes", "journal"]) {
+const TABS = ["feed", "today", "likes", "journal"];
+for (const t of TABS) {
   $(`tab-${t}`).addEventListener("click", () => {
     tab = t;
-    for (const u of ["feed", "likes", "journal"]) $(`tab-${u}`).setAttribute("aria-selected", u === t);
+    for (const u of TABS) $(`tab-${u}`).setAttribute("aria-selected", u === t);
     if (view) render();
   });
 }
@@ -259,6 +291,7 @@ function renderVisit() {
     b.addEventListener("click", () => { picked = p.id; act = null; town.focus(p.id); syncFollow(); renderVisit(); });
     ps.append(b);
   }
+  renderHere();
   const acts = $("acts"); acts.replaceChildren();
   for (const a of PLACE[picked].actions) {
     const b = el("button", "", a.label);
@@ -272,6 +305,30 @@ function renderVisit() {
   $("textForm").hidden = !act;
   if (act) $("text").placeholder = placeholderFor(act.id);
   renderWaiting();
+}
+
+// what's on the noticeboard at the place you picked: her note, and anything she's left there
+let hereKey = "";
+function renderHere(force = true) {
+  const note = (view?.notes || []).find(n => n.place === picked);
+  const left = (view?.things || []).find(t => t.at === "left" && t.place === picked);
+  const key = JSON.stringify([picked, note?.id, left?.id]);
+  if (!force && key === hereKey) return;
+  hereKey = key;
+  const here = $("here"); here.replaceChildren();
+  if (note) {
+    const card = el("div", "pinned");
+    card.append(el("b", "", "A note from Eris, pinned here"), note.text);
+    here.append(card);
+  }
+  if (left) {
+    const row = el("div", "leftthing");
+    row.append(el("span", "", `Eris left ${left.name} here for whoever wants it.`));
+    const b = el("button", "btn main", "Take it");
+    b.addEventListener("click", () => send({ take: left.id }));
+    row.append(b);
+    here.append(row);
+  }
 }
 
 function placeholderFor(id) {
@@ -305,7 +362,7 @@ async function send(req) {
     r = Mind.visit(dm, req, Date.now());
     if (r.ok) { lastStep = Math.min(lastStep, Date.now() - 3500); publishDemo(); }
   }
-  msg.textContent = r.ok ? (req.offering ? "She'll find it in her hands." : "Done. She'll notice when she's there.") : r.error;
+  msg.textContent = r.ok ? (req.take !== undefined ? "It's yours now. She'll see it's gone next time she's here." : req.offering ? "She'll find it in her hands." : "Done. She'll notice when she's there.") : r.error;
   if (r.ok) { $("text").value = ""; $("gift").value = ""; act = null; renderVisit(); }
   setTimeout(() => { if (msg.textContent) msg.textContent = ""; }, 5000);
 }

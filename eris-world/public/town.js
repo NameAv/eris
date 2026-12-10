@@ -10,7 +10,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { createSky } from "./sky.js";
 import { weatherAt, meteorRate } from "./days.js";
-import { PLACES, PLACE, SPOT, HUB, LAKE, PLAZA_RING, PLAZA_EDGE, BELL_TOWER, groundHeight, placeBase, placeAngle, road } from "./world.js";
+import { PLACES, PLACE, SPOT, HUB, LAKE, PLAZA_RING, PLAZA_EDGE, BELL_TOWER, groundHeight, placeBase, placeAngle, road, boardPose } from "./world.js";
 
 const RED = 0xff2236, GLOW = 0xff5b68, GOLD = 0xffb04a, SKIN = 0xffe4e1;
 const SCALE = 1;                       // Eris is life-size (about 1.9 m with her hair): the camera comes close instead
@@ -63,6 +63,158 @@ function bench(w, m, back = true) {
   return g;
 }
 
+// ---------- her things, as little objects ----------
+
+const PALETTE = [RED, GLOW, GOLD, 0x5bd1ff, 0xff8ad8, 0xffe4e1, 0x7dff9a, 0xb18cff];
+const COLOUR_WORDS = { red: RED, crimson: RED, scarlet: RED, pink: 0xff8ad8, rose: 0xff8ad8, orange: 0xff9a3c, gold: GOLD, golden: GOLD, yellow: 0xffd84a,
+  green: 0x7dff9a, mint: 0x9dffd0, blue: 0x5bd1ff, teal: 0x3fd8c8, purple: 0xb18cff, violet: 0xb18cff, lilac: 0xc9a8ff,
+  white: 0xfff4ee, silver: 0xd8dde6, grey: 0x9a9aa4, gray: 0x9a9aa4, black: 0x2a2228, brown: 0x8a5a3a, copper: 0xd07a45 };
+function hashOf(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+
+/** A small object for one of her things, from its name: a marble looks like a marble, a key
+ *  like a key, and anything else comes wrapped. About 15 cm tall, standing on y = 0. */
+export function thingMesh(name) {
+  const n = String(name).toLowerCase(), h = hashOf(n);
+  const has = (...w) => w.some(x => new RegExp(`\\b${x}(s|es)?\\b`).test(n));      // whole words: a teaspoon isn't tea
+  // a colour in the name wins: a red marble is red
+  const named = Object.entries(COLOUR_WORDS).find(([word]) => has(word));
+  const color = named ? named[1] : PALETTE[h % PALETTE.length], other = PALETTE[(h >>> 8) % PALETTE.length];
+  const m = (c = color, o = {}) => mat(c, { emissive: new THREE.Color(c).multiplyScalar(0.3), ...o });
+  const g = new THREE.Group();
+  const put = (geo, material, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  if (has("marble", "ball", "orb", "bead", "pearl", "bubble", "snow globe", "globe")) put(new THREE.SphereGeometry(0.07, 14, 10), m(color, { roughness: 0.15, metalness: 0.3 }), 0, 0.07);
+  else if (has("star")) {
+    const s = new THREE.Shape();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1, a = i / 10 * Math.PI * 2; i ? s.lineTo(Math.sin(a) * r, Math.cos(a) * r) : s.moveTo(0, r); }
+    put(new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }), glow(GOLD, 1.4), 0, 0.11, -0.015);
+  } else if (has("flower", "rose", "daisy", "tulip", "lily", "petal", "bloom", "blossom", "bouquet", "poppy")) {
+    put(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 4), mat(0x2f7d4f), 0, 0.08);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; put(new THREE.SphereGeometry(0.025, 6, 5), m(color), Math.sin(a) * 0.03, 0.17, Math.cos(a) * 0.03); }
+    put(new THREE.SphereGeometry(0.018, 6, 5), glow(GOLD, 1.3), 0, 0.17, 0);
+  } else if (has("key")) {
+    const brass = mat(GOLD, { metalness: 0.8, roughness: 0.3, emissive: 0x3a2000 });
+    put(new THREE.TorusGeometry(0.035, 0.01, 6, 14), brass, 0, 0.13);
+    put(new THREE.BoxGeometry(0.014, 0.1, 0.014), brass, 0, 0.05);
+    put(new THREE.BoxGeometry(0.03, 0.012, 0.012), brass, 0.015, 0.02);
+  } else if (has("shell", "seashell", "conch", "starfish")) put(new THREE.ConeGeometry(0.06, 0.12, 9).rotateX(-0.4), m(0xffe4e1), 0, 0.06);
+  else if (has("heart")) { put(new THREE.SphereGeometry(0.035, 8, 6), m(RED), -0.025, 0.1); put(new THREE.SphereGeometry(0.035, 8, 6), m(RED), 0.025, 0.1); put(new THREE.ConeGeometry(0.058, 0.08, 8).rotateZ(Math.PI), m(RED), 0, 0.055); }
+  else if (has("pebble", "stone", "rock")) put(new THREE.SphereGeometry(0.06, 8, 6).scale(1.2, 0.6, 1), mat(0x8a8088), 0, 0.035);
+  else if (has("crystal", "gem", "diamond", "jewel", "ring", "amethyst")) put(new THREE.OctahedronGeometry(0.06), glow(color, 1.3), 0, 0.07);
+  else if (has("jar", "honey", "jam", "bottle", "potion", "pickle", "marmalade")) {
+    put(new THREE.CylinderGeometry(0.045, 0.045, 0.11, 10), m(has("honey", "marmalade") ? GOLD : color, { transparent: true, opacity: 0.85 }), 0, 0.055);
+    put(new THREE.CylinderGeometry(0.048, 0.048, 0.025, 10), mat(0x24100f), 0, 0.12);
+  } else if (has("spoon", "teaspoon", "fork", "pen", "pencil", "wand", "stick", "brush", "chopstick")) put(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5).rotateZ(1.2), mat(0xc8c8d0, { metalness: 0.7, roughness: 0.3 }), 0, 0.03);
+  else if (has("cup", "teacup", "mug", "tea", "coffee")) {
+    put(new THREE.CylinderGeometry(0.045, 0.038, 0.09, 10), m(0xf3e6e0), 0, 0.045);
+    put(new THREE.TorusGeometry(0.025, 0.008, 5, 10), m(0xf3e6e0), 0.05, 0.05);
+  } else if (has("candle", "lantern", "lamp")) {
+    put(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8), m(0xffe4e1), 0, 0.05);
+    put(new THREE.SphereGeometry(0.018, 6, 5).scale(1, 1.6, 1), glow(GOLD, 2.4), 0, 0.125);
+  } else if (has("bell")) put(new THREE.ConeGeometry(0.05, 0.09, 10, 1, true), mat(GOLD, { metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide, emissive: 0x3a2000 }), 0, 0.05);
+  else if (has("book", "notebook", "diary", "journal", "novel", "atlas")) put(new THREE.BoxGeometry(0.12, 0.16, 0.035), m(color), 0, 0.08, 0, 0, 0.12);
+  else if (has("letter", "card", "map", "poem", "riddle", "note", "paper", "postcard", "ticket", "drawing")) put(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8).rotateZ(Math.PI / 2), m(0xf3e6d8), 0, 0.02);
+  else if (has("scarf", "sock", "hat", "glove", "mitten", "ribbon", "blanket", "yarn", "wool", "jumper")) put(new THREE.TorusGeometry(0.045, 0.025, 6, 14).rotateX(Math.PI / 2), m(color), 0, 0.025);
+  else if (has("feather", "leaf")) put(new THREE.ConeGeometry(0.025, 0.17, 6).scale(1, 1, 0.3), m(color), 0, 0.09, 0, 0, 0.3);
+  else if (has("apple", "fruit", "cake", "cookie", "biscuit", "sweet", "candy", "chocolate", "tart", "orange", "plum", "cherry")) put(new THREE.SphereGeometry(0.05, 10, 8), m(color), 0, 0.05);
+  else if (has("plant", "cactus", "succulent", "seed", "sprout", "bonsai", "fern")) {
+    put(new THREE.CylinderGeometry(0.045, 0.035, 0.06, 8), mat(0x8a4a30), 0, 0.03);
+    put(new THREE.ConeGeometry(0.04, 0.1, 6), mat(0x2f7d4f, { emissive: 0x0d3320 }), 0, 0.11);
+  } else if (has("bear", "plush", "doll", "toy", "cat", "dog", "frog", "duck", "bird", "fox", "rabbit", "bunny", "owl", "mouse", "dragon")) {
+    put(new THREE.SphereGeometry(0.05, 8, 6), m(color), 0, 0.05);
+    put(new THREE.SphereGeometry(0.035, 8, 6), m(color), 0, 0.12);
+    for (const s of [-1, 1]) put(new THREE.SphereGeometry(0.014, 5, 4), m(other), s * 0.025, 0.155);
+  } else if (has("umbrella")) {
+    put(new THREE.CylinderGeometry(0.005, 0.005, 0.16, 4), mat(0x24100f), 0, 0.08);
+    put(new THREE.ConeGeometry(0.08, 0.05, 8), m(color), 0, 0.16);
+  } else if (has("button", "coin", "medal", "badge", "token")) put(new THREE.CylinderGeometry(0.035, 0.035, 0.01, 12).rotateX(Math.PI / 2), m(has("coin", "medal") ? GOLD : color), 0, 0.04);
+  else if (has("clock", "watch", "compass")) { put(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).rotateX(Math.PI / 2), mat(GOLD, { metalness: 0.7, roughness: 0.3 }), 0, 0.06); put(new THREE.CircleGeometry(0.04, 14), glow(0xffe4e1, 1.1), 0, 0.06, 0.011); }
+  else if (has("kazoo", "whistle", "flute", "harmonica", "music", "trumpet")) put(new THREE.CylinderGeometry(0.015, 0.025, 0.14, 8).rotateZ(Math.PI / 2), mat(GOLD, { metalness: 0.7, roughness: 0.3 }), 0, 0.025);
+  else {
+    // anything else comes wrapped
+    put(new THREE.BoxGeometry(0.11, 0.1, 0.11), m(color), 0, 0.05);
+    put(new THREE.BoxGeometry(0.12, 0.02, 0.025), glow(other === color ? GOLD : other, 1.3), 0, 0.1);
+    put(new THREE.BoxGeometry(0.025, 0.105, 0.12), glow(other === color ? GOLD : other, 1.3), 0, 0.05);
+  }
+  if (has("broken", "cracked", "chipped", "wonky", "bent", "lopsided")) g.rotation.z = 0.35;      // it leans a bit
+  g.userData.name = name;
+  return g;
+}
+
+// a noticeboard on a post: her notes go up here, and what she leaves for someone sits at its foot
+function noticeboard(M, paperTex) {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.5, 6), M.roof); post.position.y = 0.75; g.add(post);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.56, 0.06), M.wood); board.position.y = 1.32; g.add(board);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.2), M.roof); cap.position.y = 1.63; g.add(cap);
+  const rim = glow(RED, 1.6);
+  for (const [w, h, x, y] of [[0.8, 0.03, 0, 1.59], [0.8, 0.03, 0, 1.05], [0.03, 0.56, -0.4, 1.32], [0.03, 0.56, 0.4, 1.32]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), rim); b.position.set(x, y, 0.035); g.add(b);
+  }
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.38), new THREE.MeshBasicMaterial({ map: paperTex, toneMapped: false, color: new THREE.Color(1.15, 1.1, 1.05) }));
+  paper.position.set(-0.08, 1.31, 0.066); paper.rotation.z = 0.06; paper.visible = false; g.add(paper);
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), glow(GOLD, 1.8)); pin.position.set(0, 0.17, 0.01); paper.add(pin);
+  // the crate for things she leaves
+  const crate = new THREE.Group(); crate.position.set(0.55, 0, 0.3); crate.visible = false; g.add(crate);
+  const c = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.32), M.wood); c.position.y = 0.14; crate.add(c);
+  const slot = new THREE.Group(); slot.position.y = 0.28; slot.scale.setScalar(1.5); crate.add(slot);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.1; g.add(hit);
+  g.userData = { paper, crate, slot, hit };
+  return g;
+}
+
+// windows: a warm room behind glass, with frames and curtains, so they glow without flooding the screen
+const WINDOW_TEX = {};
+function windowTexture(kind) {
+  if (WINDOW_TEX[kind]) return WINDOW_TEX[kind];
+  const [W, H] = kind === "wide" ? [96, 72] : kind === "round" ? [64, 64] : [64, 96];
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const warm = x.createRadialGradient(W / 2, H * 0.55, 2, W / 2, H * 0.55, Math.max(W, H) * 0.62);
+  warm.addColorStop(0, "#fff0cc"); warm.addColorStop(0.45, "#ffd28e"); warm.addColorStop(1, "#c98a4e");
+  x.fillStyle = warm; x.fillRect(0, 0, W, H);
+  const cloth = "#8e1c2a", fold = "#6c1220", frame = "#2a120e";
+  if (kind === "tall") {
+    for (const side of [0, 1]) {         // two curtains, tied back
+      x.save(); if (side) { x.translate(W, 0); x.scale(-1, 1); }
+      x.fillStyle = cloth; x.beginPath(); x.moveTo(0, 0); x.lineTo(19, 0); x.quadraticCurveTo(15, 40, 7, 58); x.quadraticCurveTo(10, 78, 13, H); x.lineTo(0, H); x.closePath(); x.fill();
+      x.strokeStyle = fold; x.lineWidth = 1.5;
+      for (const f of [4, 9, 14]) { x.beginPath(); x.moveTo(f, 0); x.quadraticCurveTo(f * 0.75, 40, f * 0.4, 58); x.stroke(); }
+      x.restore();
+    }
+    x.fillStyle = frame; x.fillRect(W / 2 - 1.5, 0, 3, H); x.fillRect(0, H * 0.42, W, 3);
+  } else if (kind === "wide") {
+    x.fillStyle = frame; x.fillRect(W / 3 - 1, 0, 2, H * 0.6); x.fillRect(W * 2 / 3 - 1, 0, 2, H * 0.6);
+    x.fillStyle = cloth; x.fillRect(0, H * 0.6, W, H * 0.4);          // a café curtain over the lower half
+    x.strokeStyle = fold; x.lineWidth = 1.5;
+    for (let f = 5; f < W; f += 7) { x.beginPath(); x.moveTo(f, H * 0.6 + 3); x.lineTo(f + 1, H); x.stroke(); }
+    x.fillStyle = "#c89a5a"; x.fillRect(0, H * 0.6 - 1.5, W, 3);      // its brass rod
+  } else {
+    x.fillStyle = frame; x.fillRect(W / 2 - 1.5, 0, 3, H); x.fillRect(0, H / 2 - 1.5, W, 3);
+  }
+  x.strokeStyle = frame; x.lineWidth = 5;
+  if (kind === "round") { x.beginPath(); x.arc(W / 2, H / 2, W / 2 - 2.5, 0, Math.PI * 2); x.stroke(); }
+  else x.strokeRect(2.5, 2.5, W - 5, H - 5);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (WINDOW_TEX[kind] = t);
+}
+
+// a scrap of paper with a few lines of her handwriting (the words are in the page, not here)
+function paperTexture() {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 160;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f3e6d8"; x.fillRect(0, 0, 128, 160);
+  x.strokeStyle = "#8a1a26"; x.lineWidth = 3; x.lineCap = "round";
+  const r = rng(11);
+  for (let i = 0; i < 6; i++) {
+    const y = 30 + i * 20, end = i === 5 ? 60 : 100 + r() * 14;
+    x.beginPath(); x.moveTo(14, y);
+    for (let px = 14; px < end; px += 6) x.lineTo(px, y + Math.sin(px * 0.5 + i) * 2.5 + (r() - 0.5) * 2);
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ---------- the buildings and their furniture ----------
 
 function buildPlace(p, M) {
@@ -71,7 +223,11 @@ function buildPlace(p, M) {
   g.rotation.y = placeAngle(p);
   const add = (o, x = 0, y = 0, z = 0) => { o.position.x += x; o.position.y += y; o.position.z += z; g.add(o); return o; };
   const lit = [];                       // windows that glow brighter when she's inside
-  const win = (w, h, x, y, z, round = false) => { const m = add(new THREE.Mesh(round ? new THREE.CircleGeometry(w / 2, 18) : new THREE.PlaneGeometry(w, h), M.window.clone()), x, y, z); lit.push(m); return m; };
+  const win = (w, h, x, y, z, round = false) => {
+    const look = M.window.clone();
+    look.map = windowTexture(round ? "round" : w > h * 1.1 ? "wide" : "tall");
+    const m = add(new THREE.Mesh(round ? new THREE.CircleGeometry(w / 2, 18) : new THREE.PlaneGeometry(w, h), look), x, y, z); lit.push(m); return m;
+  };
   switch (p.id) {
     case "home": {
       add(box(7, 4.2, 6, M.wallRed));
@@ -82,8 +238,10 @@ function buildPlace(p, M) {
       add(box(1.2, 2.1, 0.1, M.door), 0, 0, 3.02);
       add(box(1.6, 0.22, 0.9, M.stone), 0, 0, 3.5);                          // the doorstep
       add(sign("THE RED HOUSE", 4), 0, 3.6, 3.08);
-      add(bench(1.6, M.wood), 2.6, 0, 4.3);
+      add(bench(1.6, M.wood), 2.9, 0, 4.4);
       add(box(1.4, 0.35, 0.4, M.wood), -1.75, 1.05, 3.2);                     // the window box
+      add(box(1.3, 0.06, 0.32, M.wood), 1.75, 1.29, 3.16);                    // the windowsill, for her favourite things
+      g.userData.sill = add(new THREE.Group(), 1.75, 1.35, 3.17);
       const fr = rng(3);
       for (let i = 0; i < 6; i++) add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), i % 2 ? glow(GOLD, 1.2) : glow(RED, 1.4)), -2.3 + i * 0.22, 1.5 + fr() * 0.15, 3.2);
       break;
@@ -419,6 +577,37 @@ export function createTown(canvas, { onPick } = {}) {
   const places = {}, hits = [];
   for (const p of PLACES) { const g = buildPlace(p, M); places[p.id] = g; hits.push(g.userData.hit); scene.add(g); }
 
+  // noticeboards: her notes, and what she's left for someone
+  const paperTex = paperTexture(), boards = {};
+  for (const p of PLACES) {
+    const b = noticeboard(M, paperTex), at = boardPose(p.id);
+    b.position.set(at.x, at.y, at.z); b.rotation.y = at.h;
+    b.userData.hit.userData.place = p.id; hits.push(b.userData.hit);
+    scene.add(b); boards[p.id] = b;
+  }
+
+  // her windowsill and the crates by the noticeboards follow what she has
+  let decorKey = "";
+  const empty = group => { for (const o of [...group.children]) { group.remove(o); o.traverse(x => x.geometry?.dispose()); } };
+  function syncDecor(s) {
+    const shown = (s.things || []).filter(t => t.at === "sill" || t.at === "left");
+    const key = JSON.stringify([shown.map(t => [t.id, t.at, t.place]), (s.notes || []).map(n => n.place)]);
+    if (key === decorKey) return;
+    decorKey = key;
+    const sill = places.home.userData.sill;
+    empty(sill);
+    const onSill = shown.filter(t => t.at === "sill");
+    onSill.forEach((t, i) => { const o = thingMesh(t.name); o.scale.setScalar(1.4); o.position.x = (i - (onSill.length - 1) / 2) * 0.25; o.rotation.y = (hashOf(t.name) % 7 - 3) * 0.12; sill.add(o); });
+    for (const p of PLACES) {
+      const b = boards[p.id].userData;
+      b.paper.visible = (s.notes || []).some(n => n.place === p.id);
+      const left = shown.find(t => t.at === "left" && t.place === p.id);
+      b.crate.visible = !!left;
+      empty(b.slot);
+      if (left) b.slot.add(thingMesh(left.name));
+    }
+  }
+
   // little glowing markers above places where something's waiting for her
   const markers = {};
   for (const p of PLACES) {
@@ -490,10 +679,10 @@ export function createTown(canvas, { onPick } = {}) {
     const cover = skyFx.update(t, dt, { n, w, day: Number.isFinite(day) ? day : 0, hour, target: controls.target, meteorRate: Number.isFinite(day) ? meteorRate(day) : 0.12 });
     groundM.emissive.setRGB(0.15, 0.13, 0.15).multiplyScalar(cover * (1 - 0.5 * n));
     crownM.emissive.setRGB(0.12, 0.1, 0.12).multiplyScalar(cover * (1 - 0.5 * n));
-    const winBright = 0.5 + 1.3 * n;
+    const winBright = 0.48 + 0.62 * n;
     M.window.color.setRGB(1, 0.69, 0.29).multiplyScalar(winBright);
     M.bulb.color.setRGB(1, 0.69, 0.29).multiplyScalar(0.4 + 1.6 * n);
-    bloom.strength = 0.55 + 0.6 * n;
+    bloom.strength = 0.55 + 0.45 * n;
 
     const s = state;
     const u = eris.userData;
@@ -503,7 +692,7 @@ export function createTown(canvas, { onPick } = {}) {
     eris.visible = !!s && !inside && !asleep;
     zzz.visible = asleep;
     // the windows of wherever she is inside glow warmer
-    for (const p of PLACES) for (const w of places[p.id].userData.lit) w.material.color.setRGB(1, 0.69, 0.29).multiplyScalar(insideAt === p.id ? winBright * 1.5 + 0.7 : winBright);
+    for (const p of PLACES) for (const w of places[p.id].userData.lit) w.material.color.setRGB(1, 0.69, 0.29).multiplyScalar(insideAt === p.id ? winBright * 1.3 + 0.4 : winBright);
     if (asleep) {
       zzz.position.set(PLACE.home.x, placeBase(PLACE.home) + 9 + Math.sin(t * 1.5) * 0.6, PLACE.home.z);
       zzz.rotation.y = t; zzz.scale.setScalar(0.8 + 0.2 * Math.sin(t * 2));
@@ -554,9 +743,11 @@ export function createTown(canvas, { onPick } = {}) {
   }
 
   return {
-    setState(s) { state = s; },
+    setState(s) { state = s; if (s) syncDecor(s); },
     frame,
     follow() { following = true; focusOn = null; },
+    // for screenshots: put the camera somewhere exact (only reachable with ?debug)
+    peek(from, to) { following = false; focusOn = null; camera.position.set(...from); controls.target.set(...to); controls.update(); },
     focus(id) { focusOn = id; following = false; },
     get following() { return following && !focusOn; },
     headOnScreen() {

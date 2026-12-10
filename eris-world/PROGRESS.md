@@ -82,12 +82,17 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
       skies; weather-only activities (snowflakes, rain on the roof, fog over the lake).
 
 ### 4. Her things, her notes, her plans
-- [ ] Gifts become her things: liked ones go on her shelf at home, unloved ones get left
+- [x] Gifts become her things: liked ones go on her shelf at home, unloved ones get left
       somewhere for someone else. A "Her things" list.
-- [ ] Notes back to visitors: she sometimes leaves a note at a place ("To whoever planted
+      (Done: the five she loves most stand on her windowsill, the rest go in a drawer. One she
+      doesn't want is carried a while, then left in a crate by a noticeboard; a visitor can take
+      it, and she notices it's gone. Each thing is a little 3D object made from its name.)
+- [x] Notes back to visitors: she sometimes leaves a note at a place ("To whoever planted
       the moonflower..."). Visitors see it when they look at that place.
-- [ ] Intentions: each morning she picks two or three things she wants to do today, and
+      (Done: a noticeboard at every place. Notes come down after two days.)
+- [x] Intentions: each morning she picks two or three things she wants to do today, and
       works through them. Shown as "Today she wants to...".
+      (Done: the "Today" tab. At night, Claude can pick tomorrow's plans in her reflection.)
 
 ### 5. How she looks and moves
 - [ ] A better Eris: hair with a fringe, cheeks, a mouth that moves when she talks, a coat
@@ -134,3 +139,4 @@ project's name, art or signature effects (Eris World is original, in Eris's neon
 - 1 done: ground, spots, props, life-size Eris, plaza ring path. 19 tests.
 - 2 done: catch-up after time away (server and demo), nightly journals by town day. 24 tests.
 - 3 done: daily discoveries, weather, moon, shooting stars. 27 tests.
+- 4 done: her things (windowsill, drawer, crates), notes on noticeboards, daily plans, curtained windows. 34 tests.

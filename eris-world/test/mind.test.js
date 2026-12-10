@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as Mind from "../public/mind.js";
-import { PLACES, PLACE, SPOT, SPOT_IDS, LAKE, HILL, PLAZA_RING, BELL_TOWER, HUB, route, along, routeLength, spotPose, groundHeight, defaultSpot, toWorld } from "../public/world.js";
+import { PLACES, PLACE, SPOT, SPOT_IDS, LAKE, HILL, PLAZA_RING, BELL_TOWER, HUB, route, along, routeLength, spotPose, groundHeight, defaultSpot, toWorld, boardPose } from "../public/world.js";
 import { createWorld, createHttp } from "../server.js";
 import * as Days from "../public/days.js";
 
@@ -32,8 +32,9 @@ test("routes go spot to spot, out of the door and through the plaza", () => {
   assert.deepEqual(route("home-step", "home-step"), []);
 });
 
-test("she never walks through the fountain, the bell tower or anyone's house", () => {
+test("she never walks through the fountain, the bell tower, a noticeboard or anyone's house", () => {
   const tower = toWorld(PLACE.plaza, BELL_TOWER);
+  const boards = PLACES.map(p => [p.id, boardPose(p.id)]);
   for (const from of SPOT_IDS) for (const to of SPOT_IDS) {
     const pts = route(from, to);
     if (!pts.length) continue;
@@ -43,6 +44,7 @@ test("she never walks through the fountain, the bell tower or anyone's house", (
       const atEnd = Math.hypot(p.x - a.x, p.z - a.z) < 0.7 || Math.hypot(p.x - b.x, p.z - b.z) < 0.7;
       if (!atEnd) assert.ok(Math.hypot(p.x - PLACE.plaza.x, p.z - PLACE.plaza.z) > 4.8, `${from} -> ${to} goes through the fountain`);
       assert.ok(Math.hypot(p.x - tower[0], p.z - tower[1]) > 1.3, `${from} -> ${to} goes through the bell tower`);
+      for (const [id, b] of boards) assert.ok(Math.hypot(p.x - b.x, p.z - b.z) > 1.5, `${from} -> ${to} walks into ${id}'s noticeboard`);
       for (const pl of PLACES) {
         if (pl.id === HUB || pl.id === SPOT[from].place || pl.id === SPOT[to].place) continue;
         assert.ok(Math.hypot(p.x - pl.x, p.z - pl.z) > 6.5, `${from} -> ${to} goes through ${pl.id}`);
@@ -129,8 +131,10 @@ test("she only sleeps in her bed", () => {
 test("old saves are brought up to date", () => {
   const old = { ...Mind.newMind(0), v: 1, place: "library", asleep: false, walk: { from: "home", to: "library", pts: [[0, 0]], start: 0, end: 1 } };
   delete old.spot; delete old.prop;
+  delete old.things; delete old.notes; delete old.plans; delete old.visited;
   const m = Mind.upgrade(old);
-  assert.equal(m.v, 3);
+  assert.equal(m.v, 4);
+  assert.deepEqual([m.things, m.notes, m.plans, m.visited], [[], [], null, {}]);
   assert.equal(m.hoursHere, 0);
   assert.ok(Number.isFinite(m.lastSeen));
   assert.equal(m.spot, "library-steps");
@@ -282,7 +286,7 @@ test("energy drains awake and comes back asleep", async () => {
   const m = awake(0);
   m.energy = 0.8;
   await Mind.step(m, { now: 0, hour: 10, dtHours: 5 }, { think: async () => ({ thought: "hm", say: "", activity: "sitting", pose: "sit", go_to: "stay", feeling: "ok", mood: 0, remember: "", opinions: [] }) });
-  assert.ok(m.energy < 0.55);
+  assert.ok(m.energy < 0.6 && m.energy > 0.5);
   m.asleep = true; m.place = "home"; m.spot = "home-bed"; m.walk = null;
   await Mind.step(m, { now: 1, hour: 3, dtHours: 4 });
   assert.ok(m.energy > 1.05 - 0.45);
@@ -367,6 +371,165 @@ test("weather she can feel, and activities that only happen in it", () => {
   assert.ok([...acts].some(a => /snow/.test(a)), `snow games: ${[...acts]}`);
   const dry = Mind.perceive(m, { hour: 12, day: 20796, dtHours: 0.05 });
   for (let i = 0; i < 300; i++) assert.ok(!/snow/.test(Mind.offlineDecide(m, { ...dry, weather: { ...dry.weather, kind: "clear" }, hoursHere: 0, activity: "x" }).activity));
+});
+
+// presents this Eris is sure to love, or not
+const GIFTS = ["red", "blue", "tiny", "old", "shiny", "odd", "glass", "paper"].flatMap(a => ["marble", "star", "key", "shell", "bell", "button", "spoon", "stone"].map(n => `a ${a} ${n}`));
+const loved = (m, n = 1) => GIFTS.filter(g => Mind.taste(m, g) > 0.3).slice(0, n);
+const unloved = (m, n = 1) => GIFTS.filter(g => Mind.taste(m, g) < -0.3).slice(0, n);
+const DAY = 20800;
+const stay = (extra = {}) => async () => ({ thought: "hm", say: "", activity: "sitting", pose: "sit", go_to: "stay", spot: "", prop: "none", feeling: "ok", mood: 0.3, remember: "", note: "", leave_thing: false, opinions: [], ...extra });
+
+test("presents she likes go home with her, and her favourites go on the windowsill", async () => {
+  const m = awake(0); m.seed = 12345;
+  Object.assign(m, { place: "cafe", spot: "cafe-table" });
+  const [g] = loved(m);
+  Mind.visit(m, { offering: g }, 1);
+  await Mind.step(m, { now: 2, hour: 11, day: DAY, dtHours: 0.05 });
+  const t = m.things.find(t => t.name === g);
+  assert.equal(t.at, "hands", "she's carrying it");
+  assert.ok(Mind.publicView(m, 3).things.some(x => x.name === g && x.at === "hands"));
+  assert.ok(!m.memories.some(x => x.text.includes(`${g}: `)), "the memory doesn't repeat the gift's name");
+  // home: on the windowsill it goes
+  Object.assign(m, { place: "home", spot: "home-step", walk: null });
+  await Mind.step(m, { now: 4, hour: 12, day: DAY, dtHours: 0.05 }, { think: stay() });
+  assert.equal(t.at, "sill");
+  assert.ok(m.feed.some(f => f.kind === "thing" && f.text === `Eris put the ${g.slice(2)} on her windowsill.`));
+  // the windowsill holds five: with more presents, the least loved go in the drawer
+  for (const x of loved(m, 8).slice(1, 7)) Mind.visit(m, { offering: x }, 5);
+  for (let i = 0; i < 3; i++) await Mind.step(m, { now: 6 + i, hour: 12.2, day: DAY, dtHours: 0.01 }, { think: stay() });
+  const sill = m.things.filter(x => x.at === "sill"), drawer = m.things.filter(x => x.at === "drawer");
+  assert.equal(sill.length, Mind.SILL);
+  assert.equal(drawer.length, 2);
+  assert.ok(Math.min(...sill.map(x => x.feel)) >= Math.max(...drawer.map(x => x.feel)), "her favourites are the ones on show");
+  assert.match(Mind.promptFor(Mind.perceive(m, { hour: 12.5, day: DAY })), /On your windowsill at home: .*\. In your drawer: 2 more\./);
+});
+
+test("a present she doesn't want: she carries it a while, then leaves it for someone who'll love it", async () => {
+  const m = awake(0); m.seed = 12345;
+  Object.assign(m, { place: "plaza", spot: "plaza-bench", hoursHere: 1 });
+  const [g] = unloved(m);
+  Mind.visit(m, { offering: g }, 1);
+  await Mind.step(m, { now: 2, hour: 10, day: DAY, dtHours: 0.05 });
+  const t = m.things.find(t => t.name === g);
+  assert.equal(t.at, "spare");
+  const never = () => 0.99;
+  assert.ok(!Mind.offlineDecide(m, Mind.perceive(m, { hour: 10.5, day: DAY, dtHours: 0.05 }), never).leave_thing, "not straight away");
+  const d = Mind.offlineDecide(m, Mind.perceive(m, { hour: 12, day: DAY, dtHours: 0.05 }), never);
+  assert.equal(d.leave_thing, true, "but after a while");
+  Mind.apply(m, d, 3, { day: DAY, hour: 12 });
+  assert.deepEqual([t.at, t.place], ["left", "plaza"]);
+  assert.ok(m.feed.some(f => f.kind === "thing" && f.text === `Eris left ${g} at Fountain Plaza, for someone who'll love it more.`));
+  assert.ok(Mind.publicView(m, 4).things.some(x => x.id === t.id && x.at === "left" && x.place === "plaza"));
+  // a visitor takes it, once
+  assert.equal(Mind.visit(m, { take: t.id }, 5).ok, true);
+  assert.equal(Mind.visit(m, { take: t.id }, 6).ok, false);
+  assert.ok(!Mind.publicView(m, 7).things.some(x => x.id === t.id));
+  // and she finds out next time she's here
+  const p = Mind.perceive(m, { hour: 13, day: DAY, dtHours: 0.05 });
+  assert.deepEqual(p.goneHere, [g]);
+  assert.match(Mind.promptFor(p), /you left here has gone: someone took it\./);
+  await Mind.step(m, { now: 8, hour: 13, day: DAY, dtHours: 0.05 });
+  assert.ok(!m.things.some(x => x.id === t.id));
+  assert.ok(m.memories.some(x => x.text.includes("found a new home")));
+  // she never leaves things at home; and left things find a home by themselves in a couple of days
+  const [h] = unloved(m, 2).slice(1);
+  m.things.push({ id: 900, name: h, from: "gift", t: 9, day: DAY, feel: -0.6, at: "spare" });
+  Object.assign(m, { place: "home", spot: "home-step" });
+  assert.ok(!Mind.offlineDecide(m, Mind.perceive(m, { hour: 14, day: DAY, dtHours: 0.05 }), never).leave_thing);
+  m.things.push({ id: 901, name: "a kazoo", from: "gift", t: 9, day: DAY, feel: -0.6, at: "left", place: "pier", leftDay: DAY });
+  await Mind.step(m, { now: 10, hour: 12, day: DAY + 2, dtHours: 0.05 }, { think: stay() });
+  assert.equal(m.things.find(x => x.id === 901).at, "taken");
+});
+
+test("she pins notes on noticeboards: answers to visitors, not too many, and they come down", async () => {
+  const m = awake(0);
+  Object.assign(m, { place: "cafe", spot: "cafe-table" });
+  Mind.visit(m, { place: "cafe", action: "song", text: "Neon Rain" }, 1);
+  const id = m.pending[0].id;
+  const d = note => ({ thought: "hm", say: "", activity: "listening", pose: "sit", go_to: "stay", spot: "cafe-table", prop: "none", feeling: "ok", mood: 0.5, remember: "", note, leave_thing: false, opinions: [] });
+  Mind.apply(m, d("To whoever picked <b>Neon Rain</b>: again, please."), 2, { day: DAY, hour: 12 });
+  assert.deepEqual(m.notes.map(n => [n.place, n.re]), [["cafe", id]]);
+  assert.ok(!/[<>]/.test(m.notes[0].text));
+  assert.ok(m.feed.some(f => f.kind === "note" && f.text.startsWith("Eris pinned a note at Ember Café: “To whoever picked")));
+  Mind.apply(m, d("And another thing."), 3, { day: DAY, hour: 13 });
+  assert.equal(m.notes.length, 1, "not another one straight away");
+  Mind.apply(m, d("Jukebox update: still great."), 4, { day: DAY, hour: 16 });
+  assert.deepEqual(Mind.publicView(m, 5).notes.map(n => [n.place, n.text]), [["cafe", "Jukebox update: still great."]], "a new note here replaces her old one");
+  assert.match(Mind.promptFor(Mind.perceive(m, { hour: 16.5, day: DAY })), /Your note on the noticeboard here: "Jukebox update: still great\."/);
+  await Mind.step(m, { now: 6, hour: 12, day: DAY + 3, dtHours: 0.05 }, { think: stay() });
+  assert.equal(m.notes.length, 0, "after a couple of days it's come down");
+  // the offline brain sometimes answers, in its own words
+  const m2 = awake(0); m2.seed = 12345;
+  Object.assign(m2, { place: "cafe", spot: "cafe-table" });
+  const [song] = loved(m2);
+  Mind.visit(m2, { place: "cafe", action: "song", text: song }, 1);
+  const dd = Mind.offlineDecide(m2, Mind.perceive(m2, { hour: 12, day: DAY, dtHours: 0.05 }), () => 0.1);
+  assert.ok(dd.note.includes(song), dd.note);
+});
+
+test("each morning she plans her day, and ticks things off as she does them", async () => {
+  const m = Mind.newMind(0);
+  m.energy = 0.95;                                     // asleep in bed, rested
+  await Mind.step(m, { now: 1, hour: 7, day: DAY, dtHours: 0.05 });
+  assert.equal(m.asleep, false);
+  assert.equal(m.plans.day, DAY);
+  assert.ok(m.plans.items.length >= 2 && m.plans.items.length <= 3, JSON.stringify(m.plans));
+  const places = m.plans.items.map(i => i.place).filter(Boolean);
+  assert.equal(new Set(places).size, places.length, "one plan per place");
+  assert.ok(m.feed.some(f => f.kind === "plan" && f.text.startsWith("Today Eris wants to ")));
+  assert.deepEqual(Mind.publicView(m, 2).plans.items.map(i => i.text), m.plans.items.map(i => i.text));
+  assert.match(Mind.promptFor(Mind.perceive(m, { hour: 7, day: DAY })), /Today you want to:\n- /);
+  // ticking off today's new book, and skimming stones (Claude words it its own way)
+  const book = Days.discoveries(DAY).find(d => d.place === "library");
+  m.plans.items = [
+    { kind: "news", key: book.key, place: "library", text: "see what's turned up on the returns shelf", done: false },
+    { kind: "do", a: "skimming stones", place: "pier", text: "skim stones off the pier", done: false },
+  ];
+  Object.assign(m, { place: "library", spot: "library-steps", walk: null, hoursHere: 0.3 });
+  await Mind.step(m, { now: 3, hour: 11, day: DAY, dtHours: 0.05 });
+  assert.equal(m.plans.items[0].done, true);
+  assert.ok(m.feed.some(f => f.text === "Ticked off her list: see what's turned up on the returns shelf."));
+  Object.assign(m, { place: "pier", spot: "pier-shore", walk: null, activity: "skimming stones", hoursOnActivity: 0.3 });
+  await Mind.step(m, { now: 4, hour: 12, day: DAY, dtHours: 0.01 }, { think: stay({ activity: "skimming stones off the pier", spot: "pier-shore" }) });
+  assert.equal(m.plans.items[1].done, true);
+  assert.ok(m.memories.some(x => x.text === "I did everything I wanted to do today."));
+  // what she says at bedtime she'll do becomes tomorrow's plans
+  Object.assign(m, { place: "home", spot: "home-step", walk: null, energy: 0.1 });
+  await Mind.step(m, { now: 5, hour: 23, day: DAY, dtHours: 0 }, {
+    think: stay({ activity: "asleep", pose: "sleep", spot: "home-bed" }),
+    reflect: async () => ({ journal: "A good day.", self: "Still me.", tomorrow: [{ text: "Skim stones off the pier.", place: "pier" }, { text: "finish my book", place: "library" }, { text: "fly", place: "mars" }] }),
+  });
+  assert.equal(m.asleep, true);
+  assert.deepEqual(m.nextPlans, { day: DAY + 1, items: [{ text: "Skim stones off the pier.", place: "pier" }, { text: "finish my book", place: "library" }] });
+  m.energy = 0.95;
+  await Mind.step(m, { now: 6, hour: 7, day: DAY + 1, dtHours: 0.01 });
+  assert.deepEqual(m.plans.items.slice(0, 2).map(i => [i.kind, i.text, i.place]), [["do", "skim stones off the pier", "pier"], ["free", "finish her book", "library"]]);
+});
+
+test("she sleeps through the night and gets up in the morning", async () => {
+  const m = Mind.newMind(0);
+  m.energy = 0.2;                                      // just gone to bed, tired
+  let woke = null;
+  for (let h = 23; h < 36 && woke === null; h += 1 / 3) {
+    await Mind.step(m, { now: h * H, hour: h % 24, day: DAY + Math.floor(h / 24), dtHours: 1 / 3 });
+    if (!m.asleep) woke = h % 24;
+  }
+  assert.ok(woke >= 6.5 && woke < 8, `woke at ${woke}`);
+});
+
+test("the shapes she answers in: notes, giving things away and tomorrow's plans", () => {
+  for (const s of [Mind.DECISION_SCHEMA, Mind.REFLECT_SCHEMA]) assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort());
+  assert.deepEqual(Mind.REFLECT_SCHEMA.properties.tomorrow.items.properties.place.enum, PLACES.map(p => p.id));
+  assert.equal(Mind.DECISION_SCHEMA.properties.leave_thing.type, "boolean");
+});
+
+test("catching up tells what she did with her things", async () => {
+  const m = awake(0); m.seed = 12345;
+  Object.assign(m, { place: "cafe", spot: "cafe-table", lastSeen: 0 });
+  Mind.visit(m, { offering: loved(m)[0] }, 0);
+  const line = await Mind.catchUp(m, { to: 20 * H, hourAt: t => (12 + t / H) % 24, dayAt: t => DAY + Math.floor((12 + t / H) / 24) });
+  assert.match(line, /on her windowsill/);
 });
 
 test("the server saves her, answers visits and rate-limits them", async () => {

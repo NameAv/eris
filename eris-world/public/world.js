@@ -12,11 +12,13 @@ export const PLACES = [
   {
     id: "home", name: "The Red House", x: -38, z: 26, door: [-38, 18],
     about: "Her little house: a bed under the round window, a desk with her journal, a kettle, a bench by the door.",
-    things: ["her bed", "her journal", "the kettle", "the round window", "her window box"],
+    things: ["her bed", "her journal", "the kettle", "the round window", "her window box", "her windowsill"],
+    board: { at: [-3.6, 6.4], face: 0.2 },
     spots: [
       { id: "home-step", name: "her doorstep", at: [0, 3.6], face: 0, seat: 0.22 },
-      { id: "home-bench", name: "the bench by her door", at: [2.6, 4.3], face: 0, seat: 0.45 },
+      { id: "home-bench", name: "the bench by her door", at: [2.9, 4.4], face: 0, seat: 0.45 },
       { id: "home-flowers", name: "her window box", at: [-1.75, 4.0], face: Math.PI },
+      { id: "home-sill", name: "her windowsill, where she keeps her favourite things", at: [1.55, 3.75], face: Math.PI },
       { id: "home-desk", name: "her desk (inside)", at: [0, 3.3], face: Math.PI, indoor: true },
       { id: "home-bed", name: "her bed (inside)", at: [0, 3.3], face: Math.PI, indoor: true },
     ],
@@ -28,7 +30,8 @@ export const PLACES = [
   {
     id: "plaza", name: "Fountain Plaza", x: 0, z: 0, door: [5, 5],
     about: "The middle of town: a fountain that glows at night, benches, the town bell in its tower.",
-    things: ["the glowing fountain", "the benches", "the town bell", "the pigeons"],
+    things: ["the glowing fountain", "the benches", "the town bell", "the pigeons", "the noticeboard"],
+    board: { at: [5.9, 1.0], face: 0.9 },
     spots: [
       { id: "plaza-fountain", name: "the fountain's edge", at: [0, 4.35], face: 0, seat: 0.8 },
       { id: "plaza-bench", name: "a bench", at: [4.23, 6.19], face: 0.6, seat: 0.5 },
@@ -44,6 +47,7 @@ export const PLACES = [
     id: "cafe", name: "Ember Café", x: 30, z: 2, door: [23, 1.5],
     about: "A warm café with a jukebox, a chalkboard menu, a window seat inside and tables on the terrace.",
     things: ["the jukebox", "the chalkboard menu", "the window seat", "a cup of cocoa", "the terrace tables"],
+    board: { at: [5.4, 7.2], face: 0 },
     spots: [
       { id: "cafe-table", name: "a table on the terrace", at: [2.4, 6.3], face: 1.57, seat: 0.45 },
       { id: "cafe-menu", name: "the chalkboard menu", at: [-3.3, 6.6], face: Math.PI },
@@ -59,6 +63,7 @@ export const PLACES = [
     id: "library", name: "The Quiet Stacks", x: -28, z: -22, door: [-22, -16],
     about: "A tall library with ladders, a reading lamp, a bench outside and a returns shelf.",
     things: ["the tall shelves", "the reading lamp", "the returns shelf", "an atlas", "the front steps"],
+    board: { at: [4.8, 6.6], face: 0 },
     spots: [
       { id: "library-steps", name: "the front steps", at: [1.8, 4.5], face: 0, seat: 0.32 },
       { id: "library-bench", name: "the reading bench under the lamp", at: [-4.2, 7.2], face: 0.2, seat: 0.45 },
@@ -73,6 +78,7 @@ export const PLACES = [
     id: "glasshouse", name: "The Glasshouse", x: 34, z: 24, door: [28, 20],
     about: "A greenhouse full of odd plants, with a seed table, a watering can and seed packets.",
     things: ["the strange plants", "the watering can", "the seed packets", "a sleepy moth"],
+    board: { at: [-4.0, 5.2], face: 0 },
     spots: [
       { id: "glass-plants", name: "among the strange plants", at: [-2.2, 0.6], face: -1.57 },
       { id: "glass-seeds", name: "the seed table", at: [2.6, -0.9], face: Math.PI },
@@ -87,6 +93,7 @@ export const PLACES = [
     id: "observatory", name: "Hilltop Observatory", x: -6, z: -50, door: [-6, -42],
     about: "A small dome on top of the hill with a brass telescope outside, a star chart and a view of the whole town.",
     things: ["the brass telescope", "the star chart", "the view of town", "the dome"],
+    board: { at: [4.6, 7.0], face: 0 },
     spots: [
       { id: "obs-telescope", name: "the brass telescope", at: [3.0, 4.5], face: 0.4 },
       { id: "obs-edge", name: "the edge of the hill", at: [-3.2, 5.4], face: 0, seat: 0 },
@@ -100,6 +107,7 @@ export const PLACES = [
     id: "pier", name: "Lantern Pier", x: 50, z: -40, door: [44, -34], base: 0,
     about: "A wooden pier out over the lake, with lanterns, a rowing boat and the sound of water.",
     things: ["the lake", "the lanterns", "the rowing boat", "the fish below"],
+    board: { at: [2.8, 6.4], face: 0 },
     spots: [
       { id: "pier-end", name: "the end of the pier", at: [0, -7.4], y: 0.8, face: Math.PI, seat: 0, via: [{ at: [0, 4.7], y: 0.8 }] },
       { id: "pier-lanterns", name: "the lanterns", at: [1.0, -0.6], y: 0.8, face: 1.57, via: [{ at: [0, 4.7], y: 0.8 }] },
@@ -113,6 +121,7 @@ export const PLACES = [
     id: "arcade", name: "Static Arcade", x: 8, z: 38, door: [8, 30],
     about: "A tiny arcade with three humming cabinets, a claw machine out front and a high-score board.",
     things: ["the humming cabinets", "the claw machine", "the high-score board"],
+    board: { at: [-5.2, 6.9], face: 0 },
     spots: [
       { id: "arcade-cabinet", name: "the humming cabinets", at: [0.9, 4.2], face: Math.PI },
       { id: "arcade-claw", name: "the claw machine", at: [3.6, 5.0], face: Math.PI },
@@ -177,6 +186,14 @@ export const placeAngle = p => Math.atan2(p.door[0] - p.x, p.door[1] - p.z);
 export function toWorld(p, [lx, lz]) {
   const a = placeAngle(p), c = Math.cos(a), s = Math.sin(a);
   return [p.x + lx * c + lz * s, p.z - lx * s + lz * c];
+}
+
+/** Where a place's noticeboard stands (her notes go up there, and anything she leaves for
+ *  someone else sits at its foot): {x, z, y, h}. */
+export function boardPose(placeId) {
+  const p = PLACE[placeId], b = p.board;
+  const [x, z] = toWorld(p, b.at);
+  return { x, z, y: groundHeight(x, z), h: placeAngle(p) + (b.face || 0) };
 }
 
 /** Where she stands at a spot: {x, z, y, h (the way she faces), indoor}. */
